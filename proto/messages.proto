@@ -1,0 +1,88 @@
+syntax = "proto3";
+
+option go_package = "/proto;proto";
+
+message NodeInfo {
+  string node_id = 1;
+  string address = 2;
+}
+
+message RegisterNode {
+  NodeInfo node = 1;
+}
+
+message RegisterAck {
+  bool ok = 1;
+  string message = 2;
+}
+
+message ChunkPlacement {
+  string filename = 1;
+  int32 chunk_index = 2;
+  repeated NodeInfo nodes = 3;   // first = primary, rest = replicas later
+}
+
+message StoreFileRequest {
+  string filename = 1;
+  int64 file_size = 2;
+  int32 chunk_size = 3;
+  int32 num_chunks = 4;
+}
+
+message StoreFileResponse {
+  bool ok = 1;
+  string message = 2;
+  repeated ChunkPlacement placements = 3;
+}
+
+message GetFileRequest {
+  string filename = 1;
+}
+
+message GetFileResponse {
+  bool ok = 1;
+  string message = 2;
+  int32 num_chunks = 3;
+  repeated ChunkPlacement placements = 4;
+}
+
+message StoreChunkRequest {
+  string filename = 1;
+  int32 chunk_index = 2;
+  bytes data = 3;
+}
+
+message StoreChunkResponse {
+  bool ok = 1;
+  string message = 2;
+}
+
+message GetChunkRequest {
+  string filename = 1;
+  int32 chunk_index = 2;
+}
+
+message ChunkData {
+  string filename = 1;
+  int32 chunk_index = 2;
+  bytes data = 3;
+}
+
+message Wrapper {
+  oneof msg {
+    RegisterNode register_node = 1;
+    RegisterAck register_ack = 2;
+
+    StoreFileRequest store_file_req = 3;
+    StoreFileResponse store_file_res = 4;
+
+    GetFileRequest get_file_req = 5;
+    GetFileResponse get_file_res = 6;
+
+    StoreChunkRequest store_chunk_req = 7;
+    StoreChunkResponse store_chunk_res = 8;
+
+    GetChunkRequest get_chunk_req = 9;
+    ChunkData chunk_data = 10;
+  }
+}

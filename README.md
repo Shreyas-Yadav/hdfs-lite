@@ -6,8 +6,7 @@ This project implements the foundation of a **Distributed File System (DFS)** in
 
 The Controller manages metadata and coordinates storage operations. Storage Nodes store file chunks, while the Client interacts with the system to store files and retrieve file metadata.
 
-Communication between components is implemented using **TCP sockets and Google Protocol Buffers**, without using RPC frameworks such as gRPC.
-
+Communication between components is implemented using **TCP sockets and Google Protocol Buffers**.
 This implementation focuses on building the **core infrastructure** of a DFS, including node registration, chunk placement, and message-based communication. More advanced features will be added in later stages.
 
 ---
@@ -76,27 +75,6 @@ Communication is implemented using **Protocol Buffers messages over TCP connecti
 
 ---
 
-## Project Structure
-
-```
-project-1-bay-bridge/
-├── client/
-│   └── main.go
-├── controller/
-│   └── main.go
-├── storagenode/
-│   └── main.go
-├── messages/
-│   └── message_handler.go
-├── proto/
-│   ├── messages.proto
-│   └── messages.pb.go
-├── go.mod
-├── go.sum
-└── README.md
-```
-
----
 
 ## How to Run
 

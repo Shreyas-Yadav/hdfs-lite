@@ -1,0 +1,15 @@
+# Binaries
+bin/
+
+# Chunk storage directories
+data*/
+
+# Logs
+/tmp/dfs-logs/
+
+# Go build cache
+*.test
+*.out
+
+# OS
+.DS_Store

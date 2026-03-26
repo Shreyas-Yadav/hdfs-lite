@@ -195,9 +195,10 @@ func handleStorageConnection(conn net.Conn, node *StorageNode) {
 }
 
 func main() {
-	if len(os.Args) != 4 {
-		fmt.Println("Usage: ./storagenode <port> <storage-dir> <controller-address>")
-		fmt.Println("Example: ./storagenode 25001 ./data orion01:25000")
+	if len(os.Args) < 4 || len(os.Args) > 5 {
+		fmt.Println("Usage: ./storagenode <port> <storage-dir> <controller-address> [host]")
+		fmt.Println("Example (cluster): ./storagenode 25001 ./data orion01:25000")
+		fmt.Println("Example (local):   ./storagenode 25001 ./data localhost:25000 localhost")
 		os.Exit(1)
 	}
 
@@ -205,18 +206,26 @@ func main() {
 	storageDir := os.Args[2]
 	controllerAddr := os.Args[3]
 
-	hostname, err := os.Hostname()
-	if err != nil {
-		log.Fatalf("failed to get hostname: %v", err)
+	// Optional 4th arg overrides the advertised host.
+	// On the cluster, hostname resolves fine so no override needed.
+	// Locally, pass "localhost" so clients can reach the node.
+	var host string
+	if len(os.Args) == 5 {
+		host = os.Args[4]
+	} else {
+		hostname, err := os.Hostname()
+		if err != nil {
+			log.Fatalf("failed to get hostname: %v", err)
+		}
+		host = strings.Split(hostname, ".")[0]
 	}
-	hostname = strings.Split(hostname, ".")[0]
 
 	if err := os.MkdirAll(storageDir, 0755); err != nil {
 		log.Fatalf("failed to create storage directory %s: %v", storageDir, err)
 	}
 
-	address := fmt.Sprintf("%s:%s", hostname, port)
-	nodeID := fmt.Sprintf("%s:%s", hostname, port)
+	address := fmt.Sprintf("%s:%s", host, port)
+	nodeID := fmt.Sprintf("%s:%s", host, port)
 
 	node := NewStorageNode(nodeID, address, storageDir)
 

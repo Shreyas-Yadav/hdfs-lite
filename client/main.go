@@ -5,6 +5,7 @@ import (
 	"io"
 	"net"
 	"os"
+	"sort"
 	"strconv"
 	"strings"
 
@@ -149,13 +150,97 @@ func getFileMetadata(controllerAddr, filename string) error {
 		return fmt.Errorf("controller error: %s", res.Message)
 	}
 
-	log.Info("file=%s num_chunks=%d", filename, res.NumChunks)
+	fmt.Printf("file=%s num_chunks=%d\n", filename, res.NumChunks)
 	for _, p := range res.Placements {
 		addrs := make([]string, 0, len(p.Nodes))
 		for _, n := range p.Nodes {
 			addrs = append(addrs, fmt.Sprintf("%s(%s)", n.NodeId, n.Address))
 		}
-		log.Info("  chunk %d -> %s", p.ChunkIndex, strings.Join(addrs, ", "))
+		fmt.Printf("  chunk %d -> %s\n", p.ChunkIndex, strings.Join(addrs, ", "))
+	}
+
+	return nil
+}
+
+func getFile(controllerAddr, filename, outputPath string) error {
+	// --- Step 1: Ask controller for chunk placements ---
+	handler, conn, err := connectToController(controllerAddr)
+	if err != nil {
+		return fmt.Errorf("failed to connect to controller: %w", err)
+	}
+	defer conn.Close()
+
+	if err := handler.Send(&pb.GetFileRequest{Filename: filename}); err != nil {
+		return fmt.Errorf("failed to send GetFileRequest: %w", err)
+	}
+
+	res, err := handler.ReceiveGetFileResponse()
+	if err != nil {
+		return fmt.Errorf("failed to receive GetFileResponse: %w", err)
+	}
+	if !res.Ok {
+		return fmt.Errorf("controller error: %s", res.Message)
+	}
+
+	log.Info("retrieving %s: %d chunks -> %s", filename, res.NumChunks, outputPath)
+
+	// Sort by chunk index — controller sends them in order but be safe
+	placements := res.Placements
+	sort.Slice(placements, func(i, j int) bool {
+		return placements[i].ChunkIndex < placements[j].ChunkIndex
+	})
+
+	// --- Step 2: Create output file ---
+	// If outputPath is a directory, write <filename> inside it (like cp behaviour)
+	if info, err := os.Stat(outputPath); err == nil && info.IsDir() {
+		outputPath = outputPath + "/" + filename
+	}
+	out, err := os.Create(outputPath)
+	if err != nil {
+		return fmt.Errorf("failed to create output file %s: %w", outputPath, err)
+	}
+	defer out.Close()
+
+	// --- Step 3: Fetch each chunk in order and write to file ---
+	for _, placement := range placements {
+		if len(placement.Nodes) == 0 {
+			return fmt.Errorf("no node assigned for chunk %d", placement.ChunkIndex)
+		}
+
+		nodeAddr := placement.Nodes[0].Address
+		log.Debug("fetching chunk %d from %s", placement.ChunkIndex, nodeAddr)
+
+		storageHandler, storageConn, err := connectToStorageNode(nodeAddr)
+		if err != nil {
+			return fmt.Errorf("chunk %d: failed to connect to %s: %w", placement.ChunkIndex, nodeAddr, err)
+		}
+
+		if err := storageHandler.Send(&pb.GetChunkRequest{
+			Filename:   filename,
+			ChunkIndex: placement.ChunkIndex,
+		}); err != nil {
+			storageConn.Close()
+			return fmt.Errorf("chunk %d: failed to send GetChunkRequest: %w", placement.ChunkIndex, err)
+		}
+
+		// Storage node returns ChunkData on success, StoreChunkResponse{Ok:false} on missing chunk
+		msg, err := storageHandler.ReadMsg()
+		storageConn.Close()
+		if err != nil {
+			return fmt.Errorf("chunk %d: failed to receive response: %w", placement.ChunkIndex, err)
+		}
+
+		switch m := msg.Msg.(type) {
+		case *pb.Wrapper_ChunkData:
+			if _, err := out.Write(m.ChunkData.Data); err != nil {
+				return fmt.Errorf("chunk %d: failed to write to output file: %w", placement.ChunkIndex, err)
+			}
+			log.Info("chunk %d retrieved (%d bytes) from %s", placement.ChunkIndex, len(m.ChunkData.Data), nodeAddr)
+		case *pb.Wrapper_StoreChunkRes:
+			return fmt.Errorf("chunk %d: storage node error: %s", placement.ChunkIndex, m.StoreChunkRes.Message)
+		default:
+			return fmt.Errorf("chunk %d: unexpected message type: %T", placement.ChunkIndex, msg.Msg)
+		}
 	}
 
 	return nil
@@ -164,10 +249,12 @@ func getFileMetadata(controllerAddr, filename string) error {
 func printUsage() {
 	fmt.Println("Usage:")
 	fmt.Println("  ./client store   <controller-address> <filepath> <chunk-size-bytes>")
+	fmt.Println("  ./client get     <controller-address> <filename> <output-path>")
 	fmt.Println("  ./client getmeta <controller-address> <filename>")
 	fmt.Println()
 	fmt.Println("Examples:")
 	fmt.Println("  ./client store   orion01:25000 ./video.mp4 1048576")
+	fmt.Println("  ./client get     orion01:25000 video.mp4 ./retrieved.mp4")
 	fmt.Println("  ./client getmeta orion01:25000 video.mp4")
 }
 
@@ -200,6 +287,16 @@ func main() {
 			log.Fatal("%v", err)
 		}
 		log.Info("store completed successfully")
+
+	case "get":
+		if len(os.Args) != 5 {
+			printUsage()
+			os.Exit(1)
+		}
+		if err := getFile(os.Args[2], os.Args[3], os.Args[4]); err != nil {
+			log.Fatal("%v", err)
+		}
+		log.Info("get completed successfully")
 
 	case "getmeta":
 		if len(os.Args) != 4 {

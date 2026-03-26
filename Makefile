@@ -76,7 +76,9 @@ logs:
 # Test
 # ─────────────────────────────────────────
 
-TEST_FILE      = ./testfile.txt
+TEST_DIR       = ./test-files
+TEST_FILE      = $(TEST_DIR)/testfile.txt
+TEST_OUT       = $(TEST_DIR)/retrieved.txt
 TEST_CHUNKSIZE = 100
 
 .PHONY: test-store
@@ -86,8 +88,14 @@ test-store: $(TEST_FILE)
 
 # Auto-generate a 250-byte test file if it doesn't exist
 $(TEST_FILE):
+	@mkdir -p $(TEST_DIR)
 	@python3 -c "import random,string; open('$(TEST_FILE)','w').write(''.join(random.choices(string.ascii_letters+string.digits+' \n',k=250)))"
 	@echo "Generated $(TEST_FILE)"
+
+.PHONY: test-get
+test-get:
+	@echo "Retrieving testfile.txt -> $(TEST_OUT)..."
+	@$(BIN_DIR)/client get $(CONTROLLER_ADDR) testfile.txt $(TEST_OUT)
 
 .PHONY: test-meta
 test-meta:
@@ -95,7 +103,7 @@ test-meta:
 	@$(BIN_DIR)/client getmeta $(CONTROLLER_ADDR) testfile.txt
 
 .PHONY: test-all
-test-all: test-store test-meta
+test-all: test-store test-get test-meta
 	@echo ""
 	@echo "═══════════ Data on disk ══════════"
 	@echo "Node 1 ($(DATA_DIR1)):" && ls -lh $(DATA_DIR1)/ 2>/dev/null
@@ -128,8 +136,9 @@ help:
 	@echo "  make start        Build + launch controller and 3 storage nodes"
 	@echo "  make stop         Kill all running DFS processes"
 	@echo "  make logs         Print logs from all processes"
-	@echo "  make test-store   Store testfile.txt into the cluster"
+	@echo "  make test-store   Store test-files/testfile.txt into the cluster"
+	@echo "  make test-get     Retrieve testfile.txt -> test-files/retrieved.txt"
 	@echo "  make test-meta    Query metadata for testfile.txt"
-	@echo "  make test-all     Run store + meta + show disk contents"
+	@echo "  make test-all     Run store + get + meta + show disk contents"
 	@echo "  make clean-data   Wipe all stored chunks"
 	@echo "  make clean        Stop + wipe chunks + remove binaries"

@@ -5,7 +5,7 @@ bin/
 data*/
 
 # Logs
-/tmp/dfs-logs/
+logs/
 
 # Go build cache
 *.test

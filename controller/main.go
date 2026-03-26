@@ -2,14 +2,16 @@ package main
 
 import (
 	"fmt"
-	"log"
 	"net"
 	"os"
 	"sync"
 
+	"project-1-bay-bridge/logger"
 	"project-1-bay-bridge/messages"
 	pb "project-1-bay-bridge/proto"
 )
+
+var log = logger.New("controller")
 
 type Controller struct {
 	mu sync.Mutex
@@ -95,7 +97,7 @@ func handleConnection(conn net.Conn, controller *Controller) {
 	for {
 		msg, err := handler.ReadMsg()
 		if err != nil {
-			log.Printf("connection closed / receive error: %v", err)
+			log.Debug("connection closed: %v", err)
 			return
 		}
 
@@ -103,48 +105,36 @@ func handleConnection(conn net.Conn, controller *Controller) {
 
 		case *pb.Wrapper_RegisterNode:
 			if m.RegisterNode == nil || m.RegisterNode.Node == nil {
-				_ = handler.Send(&pb.RegisterAck{
-					Ok:      false,
-					Message: "missing node info",
-				})
+				_ = handler.Send(&pb.RegisterAck{Ok: false, Message: "missing node info"})
 				continue
 			}
 
 			node := m.RegisterNode.Node
 			controller.registerNode(node)
+			log.Info("registered node: id=%s address=%s", node.NodeId, node.Address)
 
-			log.Printf("registered node: id=%s address=%s", node.NodeId, node.Address)
-
-			if err := handler.Send(&pb.RegisterAck{
-				Ok:      true,
-				Message: "node registered successfully",
-			}); err != nil {
-				log.Printf("failed to send RegisterAck: %v", err)
+			if err := handler.Send(&pb.RegisterAck{Ok: true, Message: "node registered successfully"}); err != nil {
+				log.Error("failed to send RegisterAck: %v", err)
 				return
 			}
 
 		case *pb.Wrapper_StoreFileReq:
 			req := m.StoreFileReq
 			if req == nil {
-				if err := handler.Send(&pb.StoreFileResponse{
-					Ok:      false,
-					Message: "nil StoreFileRequest",
-				}); err != nil {
-					log.Printf("failed to send StoreFileResponse: %v", err)
+				if err := handler.Send(&pb.StoreFileResponse{Ok: false, Message: "nil StoreFileRequest"}); err != nil {
+					log.Error("failed to send StoreFileResponse: %v", err)
 					return
 				}
 				continue
 			}
 
-			log.Printf("store request: filename=%s file_size=%d chunk_size=%d num_chunks=%d",
+			log.Info("store request: filename=%s size=%d chunkSize=%d numChunks=%d",
 				req.Filename, req.FileSize, req.ChunkSize, req.NumChunks)
 
 			if controller.fileExists(req.Filename) {
-				if err := handler.Send(&pb.StoreFileResponse{
-					Ok:      false,
-					Message: "file already exists",
-				}); err != nil {
-					log.Printf("failed to send StoreFileResponse: %v", err)
+				log.Warn("file already exists: %s", req.Filename)
+				if err := handler.Send(&pb.StoreFileResponse{Ok: false, Message: "file already exists"}); err != nil {
+					log.Error("failed to send StoreFileResponse: %v", err)
 					return
 				}
 				continue
@@ -152,49 +142,43 @@ func handleConnection(conn net.Conn, controller *Controller) {
 
 			placements, err := controller.makePlacements(req.Filename, req.NumChunks)
 			if err != nil {
-				if err2 := handler.Send(&pb.StoreFileResponse{
-					Ok:      false,
-					Message: err.Error(),
-				}); err2 != nil {
-					log.Printf("failed to send StoreFileResponse: %v", err2)
+				log.Error("failed to make placements: %v", err)
+				if err2 := handler.Send(&pb.StoreFileResponse{Ok: false, Message: err.Error()}); err2 != nil {
+					log.Error("failed to send StoreFileResponse: %v", err2)
 					return
 				}
 				continue
 			}
 
 			controller.savePlacements(req.Filename, placements)
+			log.Debug("saved placements for %s (%d chunks)", req.Filename, len(placements))
 
 			if err := handler.Send(&pb.StoreFileResponse{
 				Ok:         true,
 				Message:    "placements created",
 				Placements: placements,
 			}); err != nil {
-				log.Printf("failed to send StoreFileResponse: %v", err)
+				log.Error("failed to send StoreFileResponse: %v", err)
 				return
 			}
 
 		case *pb.Wrapper_GetFileReq:
 			req := m.GetFileReq
 			if req == nil {
-				if err := handler.Send(&pb.GetFileResponse{
-					Ok:      false,
-					Message: "nil GetFileRequest",
-				}); err != nil {
-					log.Printf("failed to send GetFileResponse: %v", err)
+				if err := handler.Send(&pb.GetFileResponse{Ok: false, Message: "nil GetFileRequest"}); err != nil {
+					log.Error("failed to send GetFileResponse: %v", err)
 					return
 				}
 				continue
 			}
 
-			log.Printf("get request: filename=%s", req.Filename)
+			log.Info("get request: filename=%s", req.Filename)
 
 			placements, ok := controller.getPlacements(req.Filename)
 			if !ok {
-				if err := handler.Send(&pb.GetFileResponse{
-					Ok:      false,
-					Message: "file not found",
-				}); err != nil {
-					log.Printf("failed to send GetFileResponse: %v", err)
+				log.Warn("file not found: %s", req.Filename)
+				if err := handler.Send(&pb.GetFileResponse{Ok: false, Message: "file not found"}); err != nil {
+					log.Error("failed to send GetFileResponse: %v", err)
 					return
 				}
 				continue
@@ -206,12 +190,12 @@ func handleConnection(conn net.Conn, controller *Controller) {
 				NumChunks:  int32(len(placements)),
 				Placements: placements,
 			}); err != nil {
-				log.Printf("failed to send GetFileResponse: %v", err)
+				log.Error("failed to send GetFileResponse: %v", err)
 				return
 			}
 
 		default:
-			log.Printf("unknown message type: %T", msg.Msg)
+			log.Warn("unknown message type: %T", msg.Msg)
 			return
 		}
 	}
@@ -227,20 +211,27 @@ func main() {
 	port := os.Args[1]
 	listenAddr := fmt.Sprintf(":%s", port)
 
+	logFile := fmt.Sprintf("logs/controller-%s.log", port)
+	if err := os.MkdirAll("logs", 0755); err == nil {
+		if err := log.SetOutputFile(logFile); err != nil {
+			fmt.Fprintf(os.Stderr, "warning: could not open log file: %v\n", err)
+		}
+	}
+
 	controller := NewController()
 
 	listener, err := net.Listen("tcp", listenAddr)
 	if err != nil {
-		log.Fatalf("failed to listen on %s: %v", listenAddr, err)
+		log.Fatal("failed to listen on %s: %v", listenAddr, err)
 	}
 	defer listener.Close()
 
-	log.Printf("controller listening on %s", listenAddr)
+	log.Info("controller listening on %s", listenAddr)
 
 	for {
 		conn, err := listener.Accept()
 		if err != nil {
-			log.Printf("accept error: %v", err)
+			log.Error("accept error: %v", err)
 			continue
 		}
 		go handleConnection(conn, controller)

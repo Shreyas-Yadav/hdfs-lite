@@ -2,16 +2,18 @@ package main
 
 import (
 	"fmt"
-	"log"
 	"net"
 	"os"
 	"path/filepath"
 	"strings"
 	"sync"
 
+	"project-1-bay-bridge/logger"
 	"project-1-bay-bridge/messages"
 	pb "project-1-bay-bridge/proto"
 )
+
+var log = logger.New("storagenode")
 
 type StorageNode struct {
 	nodeID            string
@@ -90,7 +92,7 @@ func (s *StorageNode) registerWithController(controllerAddr string) error {
 		return fmt.Errorf("controller rejected registration: %s", ack.Message)
 	}
 
-	log.Printf("controller ack: %s", ack.Message)
+	log.Info("registered with controller: %s", ack.Message)
 	s.controllerHandler = handler
 	return nil
 }
@@ -101,10 +103,10 @@ func (s *StorageNode) handleControllerMessages() {
 	for {
 		msg, err := s.controllerHandler.ReadMsg()
 		if err != nil {
-			log.Printf("controller connection closed: %v", err)
+			log.Error("controller connection closed: %v", err)
 			return
 		}
-		log.Printf("received message from controller: %T", msg.Msg)
+		log.Debug("received message from controller: %T", msg.Msg)
 	}
 }
 
@@ -116,7 +118,7 @@ func handleStorageConnection(conn net.Conn, node *StorageNode) {
 	for {
 		msg, err := handler.ReadMsg()
 		if err != nil {
-			log.Printf("storage connection closed / receive error: %v", err)
+			log.Debug("client connection closed: %v", err)
 			return
 		}
 
@@ -125,70 +127,57 @@ func handleStorageConnection(conn net.Conn, node *StorageNode) {
 		case *pb.Wrapper_StoreChunkReq:
 			req := m.StoreChunkReq
 			if req == nil {
-				_ = handler.Send(&pb.StoreChunkResponse{
-					Ok:      false,
-					Message: "nil StoreChunkRequest",
-				})
+				_ = handler.Send(&pb.StoreChunkResponse{Ok: false, Message: "nil StoreChunkRequest"})
 				continue
 			}
 
-			err := node.storeChunk(req.Filename, req.ChunkIndex, req.Data)
-			if err != nil {
-				log.Printf("failed to store chunk: %v", err)
-				_ = handler.Send(&pb.StoreChunkResponse{
-					Ok:      false,
-					Message: "failed to store chunk",
-				})
+			if err := node.storeChunk(req.Filename, req.ChunkIndex, req.Data); err != nil {
+				log.Error("failed to store chunk %d of %s: %v", req.ChunkIndex, req.Filename, err)
+				_ = handler.Send(&pb.StoreChunkResponse{Ok: false, Message: "failed to store chunk"})
 				continue
 			}
 
-			log.Printf("stored chunk: filename=%s chunk=%d bytes=%d",
-				req.Filename, req.ChunkIndex, len(req.Data))
+			log.Info("stored chunk: file=%s chunk=%d bytes=%d", req.Filename, req.ChunkIndex, len(req.Data))
 
-			if err := handler.Send(&pb.StoreChunkResponse{
-				Ok:      true,
-				Message: "chunk stored",
-			}); err != nil {
-				log.Printf("failed to send StoreChunkResponse: %v", err)
+			if err := handler.Send(&pb.StoreChunkResponse{Ok: true, Message: "chunk stored"}); err != nil {
+				log.Error("failed to send StoreChunkResponse: %v", err)
 				return
 			}
 
 		case *pb.Wrapper_GetChunkReq:
 			req := m.GetChunkReq
 			if req == nil {
-				_ = handler.Send(&pb.ChunkData{
-					Filename:   "",
-					ChunkIndex: -1,
-					Data:       nil,
-				})
+				_ = handler.Send(&pb.ChunkData{Filename: "", ChunkIndex: -1, Data: nil})
 				continue
 			}
 
 			data, ok := node.getChunk(req.Filename, req.ChunkIndex)
 			if !ok {
-				log.Printf("chunk not found: filename=%s chunk=%d", req.Filename, req.ChunkIndex)
+				log.Warn("chunk not found: file=%s chunk=%d", req.Filename, req.ChunkIndex)
 				if err := handler.Send(&pb.ChunkData{
 					Filename:   req.Filename,
 					ChunkIndex: req.ChunkIndex,
 					Data:       nil,
 				}); err != nil {
-					log.Printf("failed to send ChunkData: %v", err)
+					log.Error("failed to send ChunkData: %v", err)
 					return
 				}
 				continue
 			}
+
+			log.Info("serving chunk: file=%s chunk=%d bytes=%d", req.Filename, req.ChunkIndex, len(data))
 
 			if err := handler.Send(&pb.ChunkData{
 				Filename:   req.Filename,
 				ChunkIndex: req.ChunkIndex,
 				Data:       data,
 			}); err != nil {
-				log.Printf("failed to send ChunkData: %v", err)
+				log.Error("failed to send ChunkData: %v", err)
 				return
 			}
 
 		default:
-			log.Printf("unknown message type on storage node: %T", msg.Msg)
+			log.Warn("unknown message type: %T", msg.Msg)
 			return
 		}
 	}
@@ -215,13 +204,20 @@ func main() {
 	} else {
 		hostname, err := os.Hostname()
 		if err != nil {
-			log.Fatalf("failed to get hostname: %v", err)
+			log.Fatal("failed to get hostname: %v", err)
 		}
 		host = strings.Split(hostname, ".")[0]
 	}
 
 	if err := os.MkdirAll(storageDir, 0755); err != nil {
-		log.Fatalf("failed to create storage directory %s: %v", storageDir, err)
+		log.Fatal("failed to create storage directory %s: %v", storageDir, err)
+	}
+
+	logFile := fmt.Sprintf("logs/storagenode-%s.log", port)
+	if err := os.MkdirAll("logs", 0755); err == nil {
+		if err := log.SetOutputFile(logFile); err != nil {
+			fmt.Fprintf(os.Stderr, "warning: could not open log file: %v\n", err)
+		}
 	}
 
 	address := fmt.Sprintf("%s:%s", host, port)
@@ -230,30 +226,27 @@ func main() {
 	node := NewStorageNode(nodeID, address, storageDir)
 
 	if err := node.registerWithController(controllerAddr); err != nil {
-		log.Fatalf("failed to register node: %v", err)
+		log.Fatal("failed to register with controller: %v", err)
 	}
 
 	// Keep the controller connection alive in background
 	go node.handleControllerMessages()
 
 	listenAddr := fmt.Sprintf(":%s", port)
-
 	listener, err := net.Listen("tcp", listenAddr)
 	if err != nil {
-		log.Fatalf("failed to listen on %s: %v", listenAddr, err)
+		log.Fatal("failed to listen on %s: %v", listenAddr, err)
 	}
 	defer listener.Close()
 
-	log.Printf("storage node %s listening on %s storing data in %s",
-		node.nodeID, address, storageDir)
+	log.Info("storage node %s listening on %s, storing data in %s", nodeID, address, storageDir)
 
 	for {
 		conn, err := listener.Accept()
 		if err != nil {
-			log.Printf("accept error: %v", err)
+			log.Error("accept error: %v", err)
 			continue
 		}
-
 		go handleStorageConnection(conn, node)
 	}
 }

@@ -3,15 +3,17 @@ package main
 import (
 	"fmt"
 	"io"
-	"log"
 	"net"
 	"os"
 	"strconv"
 	"strings"
 
+	"project-1-bay-bridge/logger"
 	"project-1-bay-bridge/messages"
 	pb "project-1-bay-bridge/proto"
 )
+
+var log = logger.New("client")
 
 func connectToController(addr string) (*messages.MessageHandler, net.Conn, error) {
 	conn, err := net.Dial("tcp", addr)
@@ -52,8 +54,7 @@ func storeFile(controllerAddr, filePath string, chunkSize int32) error {
 	// ceil(fileSize / chunkSize)
 	numChunks := int32((fileSize + int64(chunkSize) - 1) / int64(chunkSize))
 
-	log.Printf("storing %s: size=%d chunkSize=%d numChunks=%d",
-		filename, fileSize, chunkSize, numChunks)
+	log.Info("storing %s: size=%d chunkSize=%d numChunks=%d", filename, fileSize, chunkSize, numChunks)
 
 	// --- Step 2: Ask controller for chunk placement plan ---
 	handler, conn, err := connectToController(controllerAddr)
@@ -79,7 +80,7 @@ func storeFile(controllerAddr, filePath string, chunkSize int32) error {
 		return fmt.Errorf("controller rejected store request: %s", res.Message)
 	}
 
-	log.Printf("controller assigned %d chunk placements", len(res.Placements))
+	log.Info("controller assigned %d chunk placements", len(res.Placements))
 
 	// --- Step 3: Send each chunk to its assigned storage node ---
 	buf := make([]byte, chunkSize)
@@ -97,9 +98,8 @@ func storeFile(controllerAddr, filePath string, chunkSize int32) error {
 		}
 		chunkData := buf[:n] // last chunk may be smaller than chunkSize
 
-		// Send to the primary node
 		nodeAddr := placement.Nodes[0].Address
-		log.Printf("chunk %d (%d bytes) -> %s", placement.ChunkIndex, n, nodeAddr)
+		log.Debug("sending chunk %d (%d bytes) -> %s", placement.ChunkIndex, n, nodeAddr)
 
 		storageHandler, storageConn, err := connectToStorageNode(nodeAddr)
 		if err != nil {
@@ -124,7 +124,7 @@ func storeFile(controllerAddr, filePath string, chunkSize int32) error {
 			return fmt.Errorf("chunk %d: storage node rejected: %s", placement.ChunkIndex, ack.Message)
 		}
 
-		log.Printf("chunk %d stored successfully", placement.ChunkIndex)
+		log.Info("chunk %d stored successfully on %s", placement.ChunkIndex, nodeAddr)
 	}
 
 	return nil
@@ -149,13 +149,13 @@ func getFileMetadata(controllerAddr, filename string) error {
 		return fmt.Errorf("controller error: %s", res.Message)
 	}
 
-	log.Printf("file=%s num_chunks=%d", filename, res.NumChunks)
+	log.Info("file=%s num_chunks=%d", filename, res.NumChunks)
 	for _, p := range res.Placements {
 		addrs := make([]string, 0, len(p.Nodes))
 		for _, n := range p.Nodes {
 			addrs = append(addrs, fmt.Sprintf("%s(%s)", n.NodeId, n.Address))
 		}
-		log.Printf("  chunk %d -> %s", p.ChunkIndex, strings.Join(addrs, ", "))
+		log.Info("  chunk %d -> %s", p.ChunkIndex, strings.Join(addrs, ", "))
 	}
 
 	return nil
@@ -177,6 +177,13 @@ func main() {
 		os.Exit(1)
 	}
 
+	logFile := "logs/client.log"
+	if err := os.MkdirAll("logs", 0755); err == nil {
+		if err := log.SetOutputFile(logFile); err != nil {
+			fmt.Fprintf(os.Stderr, "warning: could not open log file: %v\n", err)
+		}
+	}
+
 	switch os.Args[1] {
 	case "store":
 		if len(os.Args) != 5 {
@@ -187,12 +194,12 @@ func main() {
 		filePath := os.Args[3]
 		chunkSize, err := strconv.Atoi(os.Args[4])
 		if err != nil || chunkSize <= 0 {
-			log.Fatalf("invalid chunk-size: %v", err)
+			log.Fatal("invalid chunk-size: %v", err)
 		}
 		if err := storeFile(controllerAddr, filePath, int32(chunkSize)); err != nil {
-			log.Fatal(err)
+			log.Fatal("%v", err)
 		}
-		log.Println("store completed")
+		log.Info("store completed successfully")
 
 	case "getmeta":
 		if len(os.Args) != 4 {
@@ -200,10 +207,10 @@ func main() {
 			os.Exit(1)
 		}
 		if err := getFileMetadata(os.Args[2], os.Args[3]); err != nil {
-			log.Fatal(err)
+			log.Fatal("%v", err)
 		}
 
 	default:
-		log.Fatalf("unknown command %q", os.Args[1])
+		log.Fatal("unknown command %q", os.Args[1])
 	}
 }

@@ -110,6 +110,12 @@ func handleConnection(conn net.Conn, controller *Controller) {
 			}
 
 			node := m.RegisterNode.Node
+			if node.NodeId == "" || node.Address == "" {
+				log.Warn("rejecting registration with empty nodeID or address")
+				_ = handler.Send(&pb.RegisterAck{Ok: false, Message: "nodeID and address must not be empty"})
+				continue
+			}
+
 			controller.registerNode(node)
 			log.Info("registered node: id=%s address=%s", node.NodeId, node.Address)
 
@@ -130,6 +136,16 @@ func handleConnection(conn net.Conn, controller *Controller) {
 
 			log.Info("store request: filename=%s size=%d chunkSize=%d numChunks=%d",
 				req.Filename, req.FileSize, req.ChunkSize, req.NumChunks)
+
+			if req.Filename == "" || req.NumChunks <= 0 || req.FileSize <= 0 || req.ChunkSize <= 0 {
+				log.Warn("invalid store request fields: filename=%q numChunks=%d fileSize=%d chunkSize=%d",
+					req.Filename, req.NumChunks, req.FileSize, req.ChunkSize)
+				if err := handler.Send(&pb.StoreFileResponse{Ok: false, Message: "invalid request: filename, numChunks, fileSize and chunkSize must all be positive"}); err != nil {
+					log.Error("failed to send StoreFileResponse: %v", err)
+					return
+				}
+				continue
+			}
 
 			if controller.fileExists(req.Filename) {
 				log.Warn("file already exists: %s", req.Filename)

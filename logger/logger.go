@@ -109,9 +109,12 @@ func (l *Logger) Error(format string, args ...any) {
 	}
 }
 
-// Fatal logs at ERROR level then calls os.Exit(1).
+// Fatal logs at ERROR level to both the log file and stderr (so the user always
+// sees it on the terminal even when logs are redirected to a file), then exits.
 func (l *Logger) Fatal(format string, args ...any) {
 	l.print(ERROR, format, args...)
+	msg := fmt.Sprintf(format, args...)
+	fmt.Fprintf(os.Stderr, "[FATAL] [%s] %s\n", l.component, msg)
 	os.Exit(1)
 }
 

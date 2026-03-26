@@ -27,17 +27,17 @@ build:
 # ─────────────────────────────────────────
 
 .PHONY: start
-start: build
+start: stop build
 	@mkdir -p $(LOG_DIR) $(DATA_DIR1) $(DATA_DIR2) $(DATA_DIR3)
 	@echo "Starting controller on port $(CONTROLLER_PORT)..."
-	@$(BIN_DIR)/controller $(CONTROLLER_PORT) & echo $$! > $(LOG_DIR)/controller.pid
+	@$(BIN_DIR)/controller $(CONTROLLER_PORT) &
 	@sleep 0.3
 	@echo "Starting storage node 1 on port $(NODE1_PORT)..."
-	@$(BIN_DIR)/storagenode $(NODE1_PORT) $(DATA_DIR1) $(CONTROLLER_ADDR) localhost & echo $$! > $(LOG_DIR)/node1.pid
+	@$(BIN_DIR)/storagenode $(NODE1_PORT) $(DATA_DIR1) $(CONTROLLER_ADDR) localhost &
 	@echo "Starting storage node 2 on port $(NODE2_PORT)..."
-	@$(BIN_DIR)/storagenode $(NODE2_PORT) $(DATA_DIR2) $(CONTROLLER_ADDR) localhost & echo $$! > $(LOG_DIR)/node2.pid
+	@$(BIN_DIR)/storagenode $(NODE2_PORT) $(DATA_DIR2) $(CONTROLLER_ADDR) localhost &
 	@echo "Starting storage node 3 on port $(NODE3_PORT)..."
-	@$(BIN_DIR)/storagenode $(NODE3_PORT) $(DATA_DIR3) $(CONTROLLER_ADDR) localhost & echo $$! > $(LOG_DIR)/node3.pid
+	@$(BIN_DIR)/storagenode $(NODE3_PORT) $(DATA_DIR3) $(CONTROLLER_ADDR) localhost &
 	@sleep 0.5
 	@echo ""
 	@echo "System up. Logs are in $(LOG_DIR)/"
@@ -46,13 +46,9 @@ start: build
 .PHONY: stop
 stop:
 	@echo "Stopping all DFS processes..."
-	@for pid_file in $(LOG_DIR)/*.pid; do \
-		if [ -f "$$pid_file" ]; then \
-			pid=$$(cat $$pid_file); \
-			kill $$pid 2>/dev/null && echo "  killed PID $$pid ($$pid_file)"; \
-			rm -f $$pid_file; \
-		fi; \
-	done
+	@pkill -f "$(BIN_DIR)/controller"  2>/dev/null && echo "  stopped controller"  || true
+	@pkill -f "$(BIN_DIR)/storagenode" 2>/dev/null && echo "  stopped storagenodes" || true
+	@sleep 0.5
 	@echo "Done."
 
 # ─────────────────────────────────────────
@@ -118,7 +114,8 @@ clean-data:
 .PHONY: clean
 clean: stop clean-data
 	@rm -rf $(BIN_DIR)
-	@echo "Removed binaries."
+	@rm -rf $(LOG_DIR)
+	@echo "Removed binaries and logs."
 
 # ─────────────────────────────────────────
 # Help

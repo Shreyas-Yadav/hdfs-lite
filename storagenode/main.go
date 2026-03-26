@@ -103,7 +103,7 @@ func (s *StorageNode) handleControllerMessages() {
 	for {
 		msg, err := s.controllerHandler.ReadMsg()
 		if err != nil {
-			log.Error("controller connection closed: %v", err)
+			log.Info("controller connection closed: %v", err)
 			return
 		}
 		log.Debug("received message from controller: %T", msg.Msg)
@@ -147,19 +147,20 @@ func handleStorageConnection(conn net.Conn, node *StorageNode) {
 		case *pb.Wrapper_GetChunkReq:
 			req := m.GetChunkReq
 			if req == nil {
-				_ = handler.Send(&pb.ChunkData{Filename: "", ChunkIndex: -1, Data: nil})
+				_ = handler.Send(&pb.StoreChunkResponse{Ok: false, Message: "nil GetChunkRequest"})
 				continue
 			}
 
 			data, ok := node.getChunk(req.Filename, req.ChunkIndex)
 			if !ok {
 				log.Warn("chunk not found: file=%s chunk=%d", req.Filename, req.ChunkIndex)
-				if err := handler.Send(&pb.ChunkData{
-					Filename:   req.Filename,
-					ChunkIndex: req.ChunkIndex,
-					Data:       nil,
+				// Send StoreChunkResponse with Ok=false so the client can detect the error
+				// instead of receiving ChunkData with nil bytes and silently producing a corrupt file.
+				if err := handler.Send(&pb.StoreChunkResponse{
+					Ok:      false,
+					Message: fmt.Sprintf("chunk %d of %s not found", req.ChunkIndex, req.Filename),
 				}); err != nil {
-					log.Error("failed to send ChunkData: %v", err)
+					log.Error("failed to send error response: %v", err)
 					return
 				}
 				continue

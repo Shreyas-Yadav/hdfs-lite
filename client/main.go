@@ -44,7 +44,7 @@ func storeFile(controllerAddr, filename string, fileSize int64, chunkSize, numCh
 		NumChunks: numChunks,
 	}
 
-	if err := handler.SendStoreFileRequest(req); err != nil {
+	if err := handler.Send(req); err != nil {
 		return fmt.Errorf("failed to send StoreFileRequest: %w", err)
 	}
 
@@ -74,7 +74,7 @@ func storeFile(controllerAddr, filename string, fileSize int64, chunkSize, numCh
 
 		fakeData := []byte(fmt.Sprintf("DATA for %s chunk %d", filename, p.ChunkIndex))
 
-		if err := storageHandler.SendStoreChunkRequest(&pb.StoreChunkRequest{
+		if err := storageHandler.Send(&pb.StoreChunkRequest{
 			Filename:   filename,
 			ChunkIndex: p.ChunkIndex,
 			Data:       fakeData,
@@ -106,7 +106,7 @@ func getFileMetadata(controllerAddr, filename string) error {
 	}
 	defer conn.Close()
 
-	if err := handler.SendGetFileRequest(&pb.GetFileRequest{
+	if err := handler.Send(&pb.GetFileRequest{
 		Filename: filename,
 	}); err != nil {
 		return fmt.Errorf("failed to send GetFileRequest: %w", err)

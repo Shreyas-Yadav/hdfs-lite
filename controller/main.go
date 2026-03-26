@@ -93,7 +93,7 @@ func handleConnection(conn net.Conn, controller *Controller) {
 	handler := messages.NewMessageHandler(conn)
 
 	for {
-		msg, err := handler.Receive()
+		msg, err := handler.ReadMsg()
 		if err != nil {
 			log.Printf("connection closed / receive error: %v", err)
 			return
@@ -103,7 +103,7 @@ func handleConnection(conn net.Conn, controller *Controller) {
 
 		case *pb.Wrapper_RegisterNode:
 			if m.RegisterNode == nil || m.RegisterNode.Node == nil {
-				_ = handler.SendRegisterAck(&pb.RegisterAck{
+				_ = handler.Send(&pb.RegisterAck{
 					Ok:      false,
 					Message: "missing node info",
 				})
@@ -115,7 +115,7 @@ func handleConnection(conn net.Conn, controller *Controller) {
 
 			log.Printf("registered node: id=%s address=%s", node.NodeId, node.Address)
 
-			if err := handler.SendRegisterAck(&pb.RegisterAck{
+			if err := handler.Send(&pb.RegisterAck{
 				Ok:      true,
 				Message: "node registered successfully",
 			}); err != nil {
@@ -126,7 +126,7 @@ func handleConnection(conn net.Conn, controller *Controller) {
 		case *pb.Wrapper_StoreFileReq:
 			req := m.StoreFileReq
 			if req == nil {
-				if err := handler.SendStoreFileResponse(&pb.StoreFileResponse{
+				if err := handler.Send(&pb.StoreFileResponse{
 					Ok:      false,
 					Message: "nil StoreFileRequest",
 				}); err != nil {
@@ -140,7 +140,7 @@ func handleConnection(conn net.Conn, controller *Controller) {
 				req.Filename, req.FileSize, req.ChunkSize, req.NumChunks)
 
 			if controller.fileExists(req.Filename) {
-				if err := handler.SendStoreFileResponse(&pb.StoreFileResponse{
+				if err := handler.Send(&pb.StoreFileResponse{
 					Ok:      false,
 					Message: "file already exists",
 				}); err != nil {
@@ -152,7 +152,7 @@ func handleConnection(conn net.Conn, controller *Controller) {
 
 			placements, err := controller.makePlacements(req.Filename, req.NumChunks)
 			if err != nil {
-				if err2 := handler.SendStoreFileResponse(&pb.StoreFileResponse{
+				if err2 := handler.Send(&pb.StoreFileResponse{
 					Ok:      false,
 					Message: err.Error(),
 				}); err2 != nil {
@@ -164,7 +164,7 @@ func handleConnection(conn net.Conn, controller *Controller) {
 
 			controller.savePlacements(req.Filename, placements)
 
-			if err := handler.SendStoreFileResponse(&pb.StoreFileResponse{
+			if err := handler.Send(&pb.StoreFileResponse{
 				Ok:         true,
 				Message:    "placements created",
 				Placements: placements,
@@ -176,7 +176,7 @@ func handleConnection(conn net.Conn, controller *Controller) {
 		case *pb.Wrapper_GetFileReq:
 			req := m.GetFileReq
 			if req == nil {
-				if err := handler.SendGetFileResponse(&pb.GetFileResponse{
+				if err := handler.Send(&pb.GetFileResponse{
 					Ok:      false,
 					Message: "nil GetFileRequest",
 				}); err != nil {
@@ -190,7 +190,7 @@ func handleConnection(conn net.Conn, controller *Controller) {
 
 			placements, ok := controller.getPlacements(req.Filename)
 			if !ok {
-				if err := handler.SendGetFileResponse(&pb.GetFileResponse{
+				if err := handler.Send(&pb.GetFileResponse{
 					Ok:      false,
 					Message: "file not found",
 				}); err != nil {
@@ -200,7 +200,7 @@ func handleConnection(conn net.Conn, controller *Controller) {
 				continue
 			}
 
-			if err := handler.SendGetFileResponse(&pb.GetFileResponse{
+			if err := handler.Send(&pb.GetFileResponse{
 				Ok:         true,
 				Message:    "file metadata found",
 				NumChunks:  int32(len(placements)),

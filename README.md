@@ -2,12 +2,11 @@
 
 ## Overview
 
-This project implements the foundation of a **Distributed File System (DFS)** in Go. The system consists of three main components: a **Controller**, **Storage Nodes**, and a **Client**.
+This project implements a **Distributed File System (DFS)** in Go. The system consists of three components: a **Controller**, **Storage Nodes**, and a **Client**.
 
-The Controller manages metadata and coordinates storage operations. Storage Nodes store file chunks, while the Client interacts with the system to store files and retrieve file metadata.
+The Controller manages metadata and coordinates storage operations. Storage Nodes store file chunks on local disk. The Client splits files into chunks, stores them across nodes, and reassembles them on retrieval.
 
-Communication between components is implemented using **TCP sockets and Google Protocol Buffers**.
-This implementation focuses on building the **core infrastructure** of a DFS, including node registration, chunk placement, and message-based communication. More advanced features will be added in later stages.
+Communication between all components uses **TCP sockets with Protocol Buffers** and a custom length-prefixed message framing layer.
 
 ---
 
@@ -15,147 +14,216 @@ This implementation focuses on building the **core infrastructure** of a DFS, in
 
 ### Controller
 
-The Controller acts as the central coordinator of the system.
+The central coordinator of the system — analogous to HDFS NameNode.
 
-Responsibilities:
-
-- registers storage nodes
-- maintains a list of active nodes
-- tracks file metadata and chunk placements
-- assigns storage nodes for each file chunk
-- responds to client metadata requests
-
-Chunk placement is currently implemented using a **round-robin algorithm** across available storage nodes.
-
----
+- Registers storage nodes on startup
+- Maintains a list of active nodes
+- Tracks file metadata and chunk placements
+- Assigns storage nodes for each chunk using **round-robin placement**
+- Responds to client store and retrieval metadata requests
+- Never sees actual file data — metadata only
 
 ### Storage Node
 
-Storage Nodes are responsible for storing file chunks.
+Responsible for storing and retrieving file chunks on local disk.
 
-Each node:
-
-- registers itself with the Controller on startup
-- listens for chunk storage requests
-- stores chunk data in a local storage directory
-- responds to chunk retrieval requests
-
-Each storage node can run on a different machine.
-
----
+- Registers itself with the Controller on startup via a persistent TCP connection
+- Accepts chunk store and retrieve requests from clients
+- Reads/writes chunk data to a configured local storage directory
+- Advertises its hostname and port to the Controller so clients can connect directly
 
 ### Client
 
-The Client interacts with the DFS by:
+The user-facing interface to the DFS.
 
-- sending file storage requests to the Controller
-- receiving chunk placement information
-- sending chunk data to the assigned storage nodes
-- requesting file metadata from the Controller
-
-Currently, chunk data is generated for testing communication between components.
+- Splits files into fixed-size chunks (`store`)
+- Asks the Controller for chunk placement assignments
+- Sends each chunk directly to its assigned storage node
+- Retrieves chunk placements from the Controller (`get`, `getmeta`)
+- Fetches each chunk from its storage node and reassembles the file
 
 ---
 
 ## Architecture
 
 ```
-Client
-   |
-   |  Store / Metadata Requests
-   v
-Controller
-   |
-   |  Chunk Placement Decisions
-   v
-Storage Nodes
+                  ┌────────────┐
+    store/get ───>│ Controller │<─── node registration
+                  └─────┬──────┘
+                        │ placement decisions
+                        │
+          ┌─────────────┼─────────────┐
+          v             v             v
+     ┌─────────┐  ┌─────────┐  ┌─────────┐
+     │ Node 1  │  │ Node 2  │  │ Node 3  │
+     └─────────┘  └─────────┘  └─────────┘
+          ^             ^             ^
+          └─────────────┼─────────────┘
+                        │ chunk data (direct)
+                   ┌────┴────┐
+                   │ Client  │
+                   └─────────┘
 ```
 
-Communication is implemented using **Protocol Buffers messages over TCP connections** with a custom message handler.
+The client talks to the Controller only for metadata. Chunk data flows directly between the client and storage nodes.
 
 ---
 
+## Quick Start
 
-## How to Run
-
-### Start the Controller
-
-```bash
-go run ./controller 25000
-```
-
----
-
-### Start Storage Nodes
+### Build everything
 
 ```bash
-go run ./storagenode 25001 ./data1 orion01:25000
-go run ./storagenode 25002 ./data2 orion01:25000
+make build
 ```
 
-Arguments:
-
-```
-<port> <storage-directory> <controller-address>
-```
-
-Example:
+### Start the cluster (controller + 3 storage nodes)
 
 ```bash
-go run ./storagenode 25001 ./data1 orion01:25000
+make start
+```
+
+### Stop the cluster
+
+```bash
+make stop
 ```
 
 ---
 
-### Store a File
+## Client Commands
+
+### Store a file
 
 ```bash
-go run ./client store orion01:25000 test.txt 300 100 3
+./bin/client store <controller-address> <filepath> <chunk-size-bytes>
 ```
-
-Arguments:
-
-```
-store <controller-address> <filename> <file-size> <chunk-size> <num-chunks>
-```
-
-Example:
 
 ```bash
-go run ./client store orion01:25000 test.txt 300 100 3
+./bin/client store localhost:25000 ./video.mp4 1048576
+```
+
+The client computes file size and number of chunks automatically.
+
+### Retrieve a file
+
+```bash
+./bin/client get <controller-address> <filename> <output-path>
+```
+
+```bash
+./bin/client get localhost:25000 video.mp4 ./received/video.mp4
+# output-path can also be a directory — file is written as <dir>/<filename>
+./bin/client get localhost:25000 video.mp4 ./received/
+```
+
+### Query file metadata
+
+```bash
+./bin/client getmeta <controller-address> <filename>
+```
+
+```bash
+./bin/client getmeta localhost:25000 video.mp4
+```
+
+Output:
+
+```
+file=video.mp4 num_chunks=4
+  chunk 0 -> localhost:25001(localhost:25001)
+  chunk 1 -> localhost:25002(localhost:25002)
+  chunk 2 -> localhost:25003(localhost:25003)
+  chunk 3 -> localhost:25001(localhost:25001)
 ```
 
 ---
 
-### Retrieve File Metadata
+## Running on a Cluster (orion / mc)
+
+Build on the cluster:
 
 ```bash
-go run ./client getmeta orion01:25000 test.txt
+make build
+```
+
+Start controller on one node:
+
+```bash
+./bin/controller 25000
+```
+
+Start storage nodes on other nodes (no `localhost` override needed — hostname resolves automatically):
+
+```bash
+./bin/storagenode 25001 ./data1 orion01:25000
+./bin/storagenode 25002 ./data2 orion01:25000
+./bin/storagenode 25003 ./data3 orion01:25000
+```
+
+Run the client:
+
+```bash
+./bin/client store orion01:25000 ./myfile.txt 1048576
+./bin/client get   orion01:25000 myfile.txt ./output/
+```
+
+---
+
+## Makefile Targets
+
+| Target | Description |
+| --- | --- |
+| `make build` | Build all binaries into `bin/` |
+| `make start` | Build + launch controller and 3 storage nodes |
+| `make stop` | Kill all running DFS processes |
+| `make logs` | Print logs from all processes |
+| `make test-store` | Store `test-files/testfile.txt` into the cluster |
+| `make test-get` | Retrieve `testfile.txt` → `test-files/retrieved.txt` |
+| `make test-meta` | Query metadata for `testfile.txt` |
+| `make test-all` | Run store + get + meta + show disk contents |
+| `make clean-data` | Wipe all stored chunks |
+| `make clean` | Stop + wipe chunks + remove binaries and logs |
+
+---
+
+## Logging
+
+Each component writes structured logs to `logs/`:
+
+| File | Component |
+| --- | --- |
+| `logs/controller-25000.log` | Controller |
+| `logs/storagenode-25001.log` | Storage node on port 25001 |
+| `logs/storagenode-25002.log` | Storage node on port 25002 |
+| `logs/storagenode-25003.log` | Storage node on port 25003 |
+| `logs/client.log` | Client |
+
+View all logs at once:
+
+```bash
+make logs
 ```
 
 ---
 
 ## Current Features
 
-- storage node registration with the controller
-- controller tracking of active storage nodes
-- simple round-robin chunk placement
-- chunk storage requests from client to storage nodes
-- metadata retrieval from the controller
-- TCP + Protocol Buffers communication layer
+- Storage node registration with the controller
+- Round-robin chunk placement across nodes
+- Real file chunking — splits any file into fixed-size chunks
+- Store chunks to assigned storage nodes
+- Retrieve and reassemble file from chunks (`get`)
+- File metadata query (`getmeta`)
+- Structured leveled logging (DEBUG / INFO / WARN / ERROR) to per-component log files
+- Makefile-based cluster orchestration
 
 ---
 
-## Next Steps
+## Pending
 
-The next development stages include:
-
-- implementing real file chunking in the client
-- retrieving and reconstructing files from chunks
-- parallel chunk retrieval
-- replication of chunks across multiple storage nodes
-- heartbeat messages for node monitoring
-- failure detection and re-replication
-- checksums for corruption detection
-- controller metadata persistence
-
+- Heartbeat messages from storage nodes to controller (every 5s)
+- Replication — 3 copies per chunk across different nodes
+- Checksums — corruption detection and repair from replica
+- Parallel chunk retrieval
+- Controller metadata persistence across restarts

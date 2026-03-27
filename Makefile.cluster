@@ -5,7 +5,7 @@
 
 # ─── Cluster Configuration ────────────────────────────────
 CLUSTER_USER    = $(shell whoami)
-CONTROLLER_HOST = $(shell hostname -s)   # auto-detects current node, e.g. orion01
+CONTROLLER_HOST = $(strip $(shell hostname -s))   # auto-detects current node, e.g. orion01
 CONTROLLER_PORT = 25000
 NODE1_PORT      = 25001
 NODE2_PORT      = 25002

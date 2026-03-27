@@ -79,14 +79,14 @@ start: stop build
 	@echo "Data base:       $(DATA_BASE)"
 	@echo ""
 	@echo "Starting controller on $(CONTROLLER_HOST):$(CONTROLLER_PORT)..."
-	@$(BIN_DIR)/controller $(CONTROLLER_PORT) &
+	@nohup $(BIN_DIR)/controller $(CONTROLLER_PORT) >> $(LOG_DIR)/controller-$(CONTROLLER_PORT).log 2>&1 &
 	@sleep 0.5
 	@echo "Starting storage node 1 on port $(NODE1_PORT)..."
-	@$(BIN_DIR)/storagenode $(NODE1_PORT) $(DATA_DIR1) $(CONTROLLER_ADDR) &
+	@nohup $(BIN_DIR)/storagenode $(NODE1_PORT) $(DATA_DIR1) $(CONTROLLER_ADDR) >> $(LOG_DIR)/storagenode-$(NODE1_PORT).log 2>&1 &
 	@echo "Starting storage node 2 on port $(NODE2_PORT)..."
-	@$(BIN_DIR)/storagenode $(NODE2_PORT) $(DATA_DIR2) $(CONTROLLER_ADDR) &
+	@nohup $(BIN_DIR)/storagenode $(NODE2_PORT) $(DATA_DIR2) $(CONTROLLER_ADDR) >> $(LOG_DIR)/storagenode-$(NODE2_PORT).log 2>&1 &
 	@echo "Starting storage node 3 on port $(NODE3_PORT)..."
-	@$(BIN_DIR)/storagenode $(NODE3_PORT) $(DATA_DIR3) $(CONTROLLER_ADDR) &
+	@nohup $(BIN_DIR)/storagenode $(NODE3_PORT) $(DATA_DIR3) $(CONTROLLER_ADDR) >> $(LOG_DIR)/storagenode-$(NODE3_PORT).log 2>&1 &
 	@sleep 0.5
 	@echo ""
 	@echo "System up. Controller: $(CONTROLLER_ADDR)"
@@ -95,8 +95,10 @@ start: stop build
 .PHONY: stop
 stop:
 	@echo "Stopping all DFS processes..."
-	@pkill -f "$(BIN_DIR)/controller"  2>/dev/null && echo "  stopped controller"  || true
-	@pkill -f "$(BIN_DIR)/storagenode" 2>/dev/null && echo "  stopped storagenodes" || true
+	@pkill -f "controller $(CONTROLLER_PORT)"  2>/dev/null && echo "  stopped controller"  || true
+	@pkill -f "storagenode $(NODE1_PORT)" 2>/dev/null && echo "  stopped node 1" || true
+	@pkill -f "storagenode $(NODE2_PORT)" 2>/dev/null && echo "  stopped node 2" || true
+	@pkill -f "storagenode $(NODE3_PORT)" 2>/dev/null && echo "  stopped node 3" || true
 	@sleep 0.5
 	@echo "Done."
 
@@ -138,10 +140,10 @@ start-distributed: stop-distributed build
 .PHONY: stop-distributed
 stop-distributed:
 	@echo "Stopping all DFS processes..."
-	@pkill -f "$(BIN_DIR)/controller"  2>/dev/null && echo "  stopped controller" || true
-	@ssh $(NODE1_HOST) "pkill -f '$(BIN_DIR)/storagenode'" 2>/dev/null && echo "  stopped node 1" || true
-	@ssh $(NODE2_HOST) "pkill -f '$(BIN_DIR)/storagenode'" 2>/dev/null && echo "  stopped node 2" || true
-	@ssh $(NODE3_HOST) "pkill -f '$(BIN_DIR)/storagenode'" 2>/dev/null && echo "  stopped node 3" || true
+	@pkill -f "controller $(CONTROLLER_PORT)" 2>/dev/null && echo "  stopped controller" || true
+	@ssh $(NODE1_HOST) "pkill -f 'storagenode $(NODE1_PORT)'" 2>/dev/null && echo "  stopped node 1" || true
+	@ssh $(NODE2_HOST) "pkill -f 'storagenode $(NODE2_PORT)'" 2>/dev/null && echo "  stopped node 2" || true
+	@ssh $(NODE3_HOST) "pkill -f 'storagenode $(NODE3_PORT)'" 2>/dev/null && echo "  stopped node 3" || true
 	@echo "Done."
 
 # ─────────────────────────────────────────────────────────

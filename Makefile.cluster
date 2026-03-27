@@ -1,0 +1,249 @@
+# ─────────────────────────────────────────────────────────
+# Makefile.cluster — orion/mc cluster deployment
+# Usage: make -f Makefile.cluster <target>
+# ─────────────────────────────────────────────────────────
+
+# ─── Cluster Configuration ────────────────────────────────
+CLUSTER_USER    = $(shell whoami)
+CONTROLLER_HOST = $(shell hostname -s)   # auto-detects current node, e.g. orion01
+CONTROLLER_PORT = 25000
+NODE1_PORT      = 25001
+NODE2_PORT      = 25002
+NODE3_PORT      = 25003
+CONTROLLER_ADDR = $(CONTROLLER_HOST):$(CONTROLLER_PORT)
+
+# Mandatory: /bigdata/students/<username> — home dir incurs -5pt penalty
+DATA_BASE = /bigdata/students/$(CLUSTER_USER)
+DATA_DIR1 = $(DATA_BASE)/data1
+DATA_DIR2 = $(DATA_BASE)/data2
+DATA_DIR3 = $(DATA_BASE)/data3
+
+BIN_DIR = ./bin
+LOG_DIR = ./logs
+
+# ─── Distributed node hosts (for start-distributed) ───────
+# Change these to the orion nodes you want to use
+NODE1_HOST = orion02
+NODE2_HOST = orion03
+NODE3_HOST = orion04
+
+# ─── Mac → cluster deploy ─────────────────────────────────
+# Only needed when running make deploy from your Mac
+REMOTE_HOST = orion01.cs.usfca.edu
+REMOTE_DIR  = ~/project-1-bay-bridge
+
+TEST_DIR       = ./test-files
+TEST_FILE      = $(TEST_DIR)/testfile.txt
+TEST_OUT       = $(TEST_DIR)/retrieved.txt
+TEST_CHUNKSIZE = 1048576   # 1 MB — realistic chunk size for cluster
+
+# ─────────────────────────────────────────────────────────
+# Build
+# ─────────────────────────────────────────────────────────
+
+# Build natively on the cluster (Go is pre-installed on orion)
+.PHONY: build
+build:
+	@mkdir -p $(BIN_DIR)
+	@go build -o $(BIN_DIR)/controller  ./controller
+	@go build -o $(BIN_DIR)/storagenode ./storagenode
+	@go build -o $(BIN_DIR)/client      ./client
+	@echo "build ok  →  bin/{controller, storagenode, client}"
+
+# Cross-compile from Mac (GOOS=linux GOARCH=amd64) then deploy via rsync
+.PHONY: build-linux
+build-linux:
+	@mkdir -p $(BIN_DIR)
+	@GOOS=linux GOARCH=amd64 go build -o $(BIN_DIR)/controller  ./controller
+	@GOOS=linux GOARCH=amd64 go build -o $(BIN_DIR)/storagenode ./storagenode
+	@GOOS=linux GOARCH=amd64 go build -o $(BIN_DIR)/client      ./client
+	@echo "build-linux ok  →  bin/{controller, storagenode, client} (linux/amd64)"
+
+# Rsync entire project to orion (run from Mac before SSH-ing in)
+.PHONY: deploy
+deploy: build-linux
+	@echo "Deploying to $(REMOTE_HOST):$(REMOTE_DIR)..."
+	@rsync -avz --exclude='.git' --exclude='data*' --exclude='logs' \
+		. $(CLUSTER_USER)@$(REMOTE_HOST):$(REMOTE_DIR)/
+	@echo "Deploy done. SSH in and run: make -f Makefile.cluster start"
+
+# ─────────────────────────────────────────────────────────
+# Start / Stop — Single Node (all processes on current machine)
+# Suitable for quick testing on one orion node
+# ─────────────────────────────────────────────────────────
+
+.PHONY: start
+start: stop build
+	@mkdir -p $(LOG_DIR) $(DATA_DIR1) $(DATA_DIR2) $(DATA_DIR3)
+	@echo "Controller host: $(CONTROLLER_HOST)"
+	@echo "Data base:       $(DATA_BASE)"
+	@echo ""
+	@echo "Starting controller on $(CONTROLLER_HOST):$(CONTROLLER_PORT)..."
+	@$(BIN_DIR)/controller $(CONTROLLER_PORT) &
+	@sleep 0.5
+	@echo "Starting storage node 1 on port $(NODE1_PORT)..."
+	@$(BIN_DIR)/storagenode $(NODE1_PORT) $(DATA_DIR1) $(CONTROLLER_ADDR) &
+	@echo "Starting storage node 2 on port $(NODE2_PORT)..."
+	@$(BIN_DIR)/storagenode $(NODE2_PORT) $(DATA_DIR2) $(CONTROLLER_ADDR) &
+	@echo "Starting storage node 3 on port $(NODE3_PORT)..."
+	@$(BIN_DIR)/storagenode $(NODE3_PORT) $(DATA_DIR3) $(CONTROLLER_ADDR) &
+	@sleep 0.5
+	@echo ""
+	@echo "System up. Controller: $(CONTROLLER_ADDR)"
+	@echo "Logs: $(LOG_DIR)/"
+
+.PHONY: stop
+stop:
+	@echo "Stopping all DFS processes..."
+	@pkill -f "$(BIN_DIR)/controller"  2>/dev/null && echo "  stopped controller"  || true
+	@pkill -f "$(BIN_DIR)/storagenode" 2>/dev/null && echo "  stopped storagenodes" || true
+	@sleep 0.5
+	@echo "Done."
+
+# ─────────────────────────────────────────────────────────
+# Start / Stop — Distributed (one process per orion node)
+# Requires SSH key auth between orion nodes (usually pre-configured)
+# Home dir is NFS-mounted so binary is visible from all nodes
+# ─────────────────────────────────────────────────────────
+
+.PHONY: start-distributed
+start-distributed: stop-distributed build
+	@mkdir -p $(LOG_DIR)
+	@echo "Starting controller on $(CONTROLLER_HOST):$(CONTROLLER_PORT)..."
+	@$(BIN_DIR)/controller $(CONTROLLER_PORT) &
+	@sleep 0.5
+	@echo "Starting node 1 on $(NODE1_HOST):$(NODE1_PORT)..."
+	@ssh $(NODE1_HOST) "mkdir -p $(DATA_DIR1) $(LOG_DIR) && \
+		cd $(shell pwd) && \
+		nohup $(BIN_DIR)/storagenode $(NODE1_PORT) $(DATA_DIR1) $(CONTROLLER_ADDR) \
+		>> $(LOG_DIR)/storagenode-$(NODE1_PORT).log 2>&1 &"
+	@echo "Starting node 2 on $(NODE2_HOST):$(NODE2_PORT)..."
+	@ssh $(NODE2_HOST) "mkdir -p $(DATA_DIR2) $(LOG_DIR) && \
+		cd $(shell pwd) && \
+		nohup $(BIN_DIR)/storagenode $(NODE2_PORT) $(DATA_DIR2) $(CONTROLLER_ADDR) \
+		>> $(LOG_DIR)/storagenode-$(NODE2_PORT).log 2>&1 &"
+	@echo "Starting node 3 on $(NODE3_HOST):$(NODE3_PORT)..."
+	@ssh $(NODE3_HOST) "mkdir -p $(DATA_DIR3) $(LOG_DIR) && \
+		cd $(shell pwd) && \
+		nohup $(BIN_DIR)/storagenode $(NODE3_PORT) $(DATA_DIR3) $(CONTROLLER_ADDR) \
+		>> $(LOG_DIR)/storagenode-$(NODE3_PORT).log 2>&1 &"
+	@sleep 0.5
+	@echo ""
+	@echo "Distributed cluster up."
+	@echo "  Controller:  $(CONTROLLER_HOST):$(CONTROLLER_PORT)"
+	@echo "  Node 1:      $(NODE1_HOST):$(NODE1_PORT)"
+	@echo "  Node 2:      $(NODE2_HOST):$(NODE2_PORT)"
+	@echo "  Node 3:      $(NODE3_HOST):$(NODE3_PORT)"
+
+.PHONY: stop-distributed
+stop-distributed:
+	@echo "Stopping all DFS processes..."
+	@pkill -f "$(BIN_DIR)/controller"  2>/dev/null && echo "  stopped controller" || true
+	@ssh $(NODE1_HOST) "pkill -f '$(BIN_DIR)/storagenode'" 2>/dev/null && echo "  stopped node 1" || true
+	@ssh $(NODE2_HOST) "pkill -f '$(BIN_DIR)/storagenode'" 2>/dev/null && echo "  stopped node 2" || true
+	@ssh $(NODE3_HOST) "pkill -f '$(BIN_DIR)/storagenode'" 2>/dev/null && echo "  stopped node 3" || true
+	@echo "Done."
+
+# ─────────────────────────────────────────────────────────
+# Logs
+# ─────────────────────────────────────────────────────────
+
+.PHONY: logs
+logs:
+	@echo "═══════════ CONTROLLER ════════════"
+	@cat $(LOG_DIR)/controller-$(CONTROLLER_PORT).log 2>/dev/null || echo "(no log)"
+	@echo ""
+	@echo "═══════════ NODE 1 ($(NODE1_PORT)) ════"
+	@cat $(LOG_DIR)/storagenode-$(NODE1_PORT).log 2>/dev/null || echo "(no log)"
+	@echo ""
+	@echo "═══════════ NODE 2 ($(NODE2_PORT)) ════"
+	@cat $(LOG_DIR)/storagenode-$(NODE2_PORT).log 2>/dev/null || echo "(no log)"
+	@echo ""
+	@echo "═══════════ NODE 3 ($(NODE3_PORT)) ════"
+	@cat $(LOG_DIR)/storagenode-$(NODE3_PORT).log 2>/dev/null || echo "(no log)"
+	@echo ""
+	@echo "═══════════ CLIENT ════════════════"
+	@cat $(LOG_DIR)/client.log 2>/dev/null || echo "(no log)"
+
+# ─────────────────────────────────────────────────────────
+# Test
+# ─────────────────────────────────────────────────────────
+
+.PHONY: test-store
+test-store: $(TEST_FILE)
+	@echo "Storing $(TEST_FILE) (chunk size: $(TEST_CHUNKSIZE) bytes)..."
+	@$(BIN_DIR)/client store $(CONTROLLER_ADDR) $(TEST_FILE) $(TEST_CHUNKSIZE)
+
+$(TEST_FILE):
+	@mkdir -p $(TEST_DIR)
+	@python3 -c "import random,string; open('$(TEST_FILE)','w').write(''.join(random.choices(string.ascii_letters+string.digits+' \n',k=250)))"
+	@echo "Generated $(TEST_FILE)"
+
+.PHONY: test-get
+test-get:
+	@echo "Retrieving testfile.txt -> $(TEST_OUT)..."
+	@$(BIN_DIR)/client get $(CONTROLLER_ADDR) testfile.txt $(TEST_OUT)
+
+.PHONY: test-meta
+test-meta:
+	@echo "Fetching metadata for testfile.txt..."
+	@$(BIN_DIR)/client getmeta $(CONTROLLER_ADDR) testfile.txt
+
+.PHONY: test-all
+test-all: test-store test-get test-meta
+	@echo ""
+	@echo "═══════════ Data on disk ══════════"
+	@echo "Node 1 ($(DATA_DIR1)):" && ls -lh $(DATA_DIR1)/ 2>/dev/null || echo "(empty)"
+	@echo "Node 2 ($(DATA_DIR2)):" && ls -lh $(DATA_DIR2)/ 2>/dev/null || echo "(empty)"
+	@echo "Node 3 ($(DATA_DIR3)):" && ls -lh $(DATA_DIR3)/ 2>/dev/null || echo "(empty)"
+
+# ─────────────────────────────────────────────────────────
+# Clean
+# ─────────────────────────────────────────────────────────
+
+.PHONY: clean-data
+clean-data:
+	@rm -rf $(DATA_DIR1)/* $(DATA_DIR2)/* $(DATA_DIR3)/*
+	@echo "Cleared chunk data in $(DATA_BASE)/"
+
+.PHONY: clean
+clean: stop clean-data
+	@rm -rf $(BIN_DIR) $(LOG_DIR)
+	@echo "Removed binaries and logs."
+
+# ─────────────────────────────────────────────────────────
+# Help
+# ─────────────────────────────────────────────────────────
+
+.PHONY: help
+help:
+	@echo "Cluster Makefile — usage: make -f Makefile.cluster <target>"
+	@echo ""
+	@echo "Build:"
+	@echo "  build              Build natively on the cluster"
+	@echo "  build-linux        Cross-compile from Mac (linux/amd64)"
+	@echo "  deploy             build-linux + rsync to $(REMOTE_HOST)"
+	@echo ""
+	@echo "Single-node (all processes on current orion node):"
+	@echo "  start              Build + launch controller + 3 storage nodes"
+	@echo "  stop               Kill all DFS processes on this node"
+	@echo ""
+	@echo "Distributed (one process per orion node via SSH):"
+	@echo "  start-distributed  Controller here, nodes on $(NODE1_HOST)/$(NODE2_HOST)/$(NODE3_HOST)"
+	@echo "  stop-distributed   Kill processes on all nodes"
+	@echo ""
+	@echo "Test:"
+	@echo "  test-store         Store test-files/testfile.txt"
+	@echo "  test-get           Retrieve testfile.txt -> test-files/retrieved.txt"
+	@echo "  test-meta          Query metadata for testfile.txt"
+	@echo "  test-all           Run store + get + meta + show disk"
+	@echo ""
+	@echo "Logs / Clean:"
+	@echo "  logs               Print all log files"
+	@echo "  clean-data         Wipe chunk data from $(DATA_BASE)/"
+	@echo "  clean              Stop + wipe chunks + remove binaries"
+	@echo ""
+	@echo "Current config:"
+	@echo "  Controller:  $(CONTROLLER_HOST):$(CONTROLLER_PORT)"
+	@echo "  Data base:   $(DATA_BASE)"
+	@echo "  Dist nodes:  $(NODE1_HOST) $(NODE2_HOST) $(NODE3_HOST)"

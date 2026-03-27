@@ -47,9 +47,10 @@ message GetFileResponse {
 }
 
 message StoreChunkRequest {
-  string filename = 1;
-  int32 chunk_index = 2;
-  bytes data = 3;
+  string filename    = 1;
+  int32  chunk_index = 2;
+  bytes  data        = 3;
+  repeated NodeInfo replicas = 4; // pipeline: store here, forward to replicas[0] with replicas[1:]
 }
 
 message StoreChunkResponse {

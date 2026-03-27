@@ -5,7 +5,7 @@
 
 # ─── Cluster Configuration ────────────────────────────────
 CLUSTER_USER    = $(shell whoami)
-CONTROLLER_HOST = $(strip $(shell hostname -s))   # auto-detects current node, e.g. orion01
+CONTROLLER_HOST = $(shell hostname -s | xargs)    # auto-detects current node, e.g. orion01
 CONTROLLER_PORT = 25000
 NODE1_PORT      = 25001
 NODE2_PORT      = 25002
@@ -111,38 +111,39 @@ stop:
 start-distributed: stop-distributed build
 	@mkdir -p $(LOG_DIR)
 	@echo "Starting controller on $(CONTROLLER_HOST):$(CONTROLLER_PORT)..."
-	@$(BIN_DIR)/controller $(CONTROLLER_PORT) &
+	@nohup $(BIN_DIR)/controller $(CONTROLLER_PORT) >> $(LOG_DIR)/controller-$(CONTROLLER_PORT).log 2>&1 & echo $$! > $(LOG_DIR)/controller.pid
 	@sleep 0.5
 	@echo "Starting node 1 on $(NODE1_HOST):$(NODE1_PORT)..."
-	@ssh $(NODE1_HOST) "mkdir -p $(DATA_DIR1) $(LOG_DIR) && \
+	@ssh $(NODE1_HOST) "mkdir -p $(DATA_DIR1) $(shell pwd)/$(LOG_DIR) && \
 		cd $(shell pwd) && \
 		nohup $(BIN_DIR)/storagenode $(NODE1_PORT) $(DATA_DIR1) $(CONTROLLER_ADDR) \
-		>> $(LOG_DIR)/storagenode-$(NODE1_PORT).log 2>&1 &"
+		>> $(LOG_DIR)/storagenode-$(NODE1_PORT).log 2>&1 & echo \$$! > $(LOG_DIR)/storagenode-$(NODE1_PORT).pid"
 	@echo "Starting node 2 on $(NODE2_HOST):$(NODE2_PORT)..."
-	@ssh $(NODE2_HOST) "mkdir -p $(DATA_DIR2) $(LOG_DIR) && \
+	@ssh $(NODE2_HOST) "mkdir -p $(DATA_DIR2) $(shell pwd)/$(LOG_DIR) && \
 		cd $(shell pwd) && \
 		nohup $(BIN_DIR)/storagenode $(NODE2_PORT) $(DATA_DIR2) $(CONTROLLER_ADDR) \
-		>> $(LOG_DIR)/storagenode-$(NODE2_PORT).log 2>&1 &"
+		>> $(LOG_DIR)/storagenode-$(NODE2_PORT).log 2>&1 & echo \$$! > $(LOG_DIR)/storagenode-$(NODE2_PORT).pid"
 	@echo "Starting node 3 on $(NODE3_HOST):$(NODE3_PORT)..."
-	@ssh $(NODE3_HOST) "mkdir -p $(DATA_DIR3) $(LOG_DIR) && \
+	@ssh $(NODE3_HOST) "mkdir -p $(DATA_DIR3) $(shell pwd)/$(LOG_DIR) && \
 		cd $(shell pwd) && \
 		nohup $(BIN_DIR)/storagenode $(NODE3_PORT) $(DATA_DIR3) $(CONTROLLER_ADDR) \
-		>> $(LOG_DIR)/storagenode-$(NODE3_PORT).log 2>&1 &"
-	@sleep 0.5
+		>> $(LOG_DIR)/storagenode-$(NODE3_PORT).log 2>&1 & echo \$$! > $(LOG_DIR)/storagenode-$(NODE3_PORT).pid"
+	@sleep 1
 	@echo ""
 	@echo "Distributed cluster up."
 	@echo "  Controller:  $(CONTROLLER_HOST):$(CONTROLLER_PORT)"
 	@echo "  Node 1:      $(NODE1_HOST):$(NODE1_PORT)"
 	@echo "  Node 2:      $(NODE2_HOST):$(NODE2_PORT)"
 	@echo "  Node 3:      $(NODE3_HOST):$(NODE3_PORT)"
+	@echo "Logs: $(LOG_DIR)/"
 
 .PHONY: stop-distributed
 stop-distributed:
 	@echo "Stopping all DFS processes..."
-	@pkill -f "controller $(CONTROLLER_PORT)" 2>/dev/null && echo "  stopped controller" || true
-	@ssh $(NODE1_HOST) "pkill -f 'storagenode $(NODE1_PORT)'" 2>/dev/null && echo "  stopped node 1" || true
-	@ssh $(NODE2_HOST) "pkill -f 'storagenode $(NODE2_PORT)'" 2>/dev/null && echo "  stopped node 2" || true
-	@ssh $(NODE3_HOST) "pkill -f 'storagenode $(NODE3_PORT)'" 2>/dev/null && echo "  stopped node 3" || true
+	@[ -f $(LOG_DIR)/controller.pid ] && kill $$(cat $(LOG_DIR)/controller.pid) 2>/dev/null && echo "  stopped controller" || true
+	@ssh $(NODE1_HOST) "[ -f $(shell pwd)/$(LOG_DIR)/storagenode-$(NODE1_PORT).pid ] && kill \$$(cat $(shell pwd)/$(LOG_DIR)/storagenode-$(NODE1_PORT).pid) 2>/dev/null" 2>/dev/null && echo "  stopped node 1" || true
+	@ssh $(NODE2_HOST) "[ -f $(shell pwd)/$(LOG_DIR)/storagenode-$(NODE2_PORT).pid ] && kill \$$(cat $(shell pwd)/$(LOG_DIR)/storagenode-$(NODE2_PORT).pid) 2>/dev/null" 2>/dev/null && echo "  stopped node 2" || true
+	@ssh $(NODE3_HOST) "[ -f $(shell pwd)/$(LOG_DIR)/storagenode-$(NODE3_PORT).pid ] && kill \$$(cat $(shell pwd)/$(LOG_DIR)/storagenode-$(NODE3_PORT).pid) 2>/dev/null" 2>/dev/null && echo "  stopped node 3" || true
 	@echo "Done."
 
 # ─────────────────────────────────────────────────────────

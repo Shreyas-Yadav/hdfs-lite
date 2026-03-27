@@ -79,14 +79,14 @@ start: stop build
 	@echo "Data base:       $(DATA_BASE)"
 	@echo ""
 	@echo "Starting controller on $(CONTROLLER_HOST):$(CONTROLLER_PORT)..."
-	@nohup $(BIN_DIR)/controller $(CONTROLLER_PORT) >> $(LOG_DIR)/controller-$(CONTROLLER_PORT).log 2>&1 &
+	@nohup $(BIN_DIR)/controller $(CONTROLLER_PORT) >> $(LOG_DIR)/controller-$(CONTROLLER_PORT).log 2>&1 & echo $$! > $(LOG_DIR)/controller.pid
 	@sleep 0.5
 	@echo "Starting storage node 1 on port $(NODE1_PORT)..."
-	@nohup $(BIN_DIR)/storagenode $(NODE1_PORT) $(DATA_DIR1) $(CONTROLLER_ADDR) >> $(LOG_DIR)/storagenode-$(NODE1_PORT).log 2>&1 &
+	@nohup $(BIN_DIR)/storagenode $(NODE1_PORT) $(DATA_DIR1) $(CONTROLLER_ADDR) >> $(LOG_DIR)/storagenode-$(NODE1_PORT).log 2>&1 & echo $$! > $(LOG_DIR)/storagenode-$(NODE1_PORT).pid
 	@echo "Starting storage node 2 on port $(NODE2_PORT)..."
-	@nohup $(BIN_DIR)/storagenode $(NODE2_PORT) $(DATA_DIR2) $(CONTROLLER_ADDR) >> $(LOG_DIR)/storagenode-$(NODE2_PORT).log 2>&1 &
+	@nohup $(BIN_DIR)/storagenode $(NODE2_PORT) $(DATA_DIR2) $(CONTROLLER_ADDR) >> $(LOG_DIR)/storagenode-$(NODE2_PORT).log 2>&1 & echo $$! > $(LOG_DIR)/storagenode-$(NODE2_PORT).pid
 	@echo "Starting storage node 3 on port $(NODE3_PORT)..."
-	@nohup $(BIN_DIR)/storagenode $(NODE3_PORT) $(DATA_DIR3) $(CONTROLLER_ADDR) >> $(LOG_DIR)/storagenode-$(NODE3_PORT).log 2>&1 &
+	@nohup $(BIN_DIR)/storagenode $(NODE3_PORT) $(DATA_DIR3) $(CONTROLLER_ADDR) >> $(LOG_DIR)/storagenode-$(NODE3_PORT).log 2>&1 & echo $$! > $(LOG_DIR)/storagenode-$(NODE3_PORT).pid
 	@sleep 0.5
 	@echo ""
 	@echo "System up. Controller: $(CONTROLLER_ADDR)"
@@ -95,11 +95,10 @@ start: stop build
 .PHONY: stop
 stop:
 	@echo "Stopping all DFS processes..."
-	@pkill -f "controller $(CONTROLLER_PORT)"  2>/dev/null && echo "  stopped controller"  || true
-	@pkill -f "storagenode $(NODE1_PORT)" 2>/dev/null && echo "  stopped node 1" || true
-	@pkill -f "storagenode $(NODE2_PORT)" 2>/dev/null && echo "  stopped node 2" || true
-	@pkill -f "storagenode $(NODE3_PORT)" 2>/dev/null && echo "  stopped node 3" || true
-	@sleep 0.5
+	@[ -f $(LOG_DIR)/controller.pid ] && kill $$(cat $(LOG_DIR)/controller.pid) 2>/dev/null && echo "  stopped controller" || true
+	@[ -f $(LOG_DIR)/storagenode-$(NODE1_PORT).pid ] && kill $$(cat $(LOG_DIR)/storagenode-$(NODE1_PORT).pid) 2>/dev/null && echo "  stopped node 1" || true
+	@[ -f $(LOG_DIR)/storagenode-$(NODE2_PORT).pid ] && kill $$(cat $(LOG_DIR)/storagenode-$(NODE2_PORT).pid) 2>/dev/null && echo "  stopped node 2" || true
+	@[ -f $(LOG_DIR)/storagenode-$(NODE3_PORT).pid ] && kill $$(cat $(LOG_DIR)/storagenode-$(NODE3_PORT).pid) 2>/dev/null && echo "  stopped node 3" || true
 	@echo "Done."
 
 # ─────────────────────────────────────────────────────────

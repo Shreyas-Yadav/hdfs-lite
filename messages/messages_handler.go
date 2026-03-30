@@ -115,6 +115,14 @@ func (h *MessageHandler) Send(m proto.Message) error {
 		w = &pb.Wrapper{Msg: &pb.Wrapper_GetChunkReq{GetChunkReq: v}}
 	case *pb.ChunkData:
 		w = &pb.Wrapper{Msg: &pb.Wrapper_ChunkData{ChunkData: v}}
+	case *pb.DeleteFileRequest:
+		w = &pb.Wrapper{Msg: &pb.Wrapper_DeleteFileReq{DeleteFileReq: v}}
+	case *pb.DeleteFileResponse:
+		w = &pb.Wrapper{Msg: &pb.Wrapper_DeleteFileRes{DeleteFileRes: v}}
+	case *pb.ListFilesRequest:
+		w = &pb.Wrapper{Msg: &pb.Wrapper_ListFilesReq{ListFilesReq: v}}
+	case *pb.ListFilesResponse:
+		w = &pb.Wrapper{Msg: &pb.Wrapper_ListFilesRes{ListFilesRes: v}}
 	default:
 		return fmt.Errorf("unknown message type: %T", m)
 	}
@@ -238,6 +246,32 @@ func (h *MessageHandler) ReceiveChunkData() (*pb.ChunkData, error) {
 			return nil, false
 		}
 		return m.ChunkData, true
+	})
+}
+
+
+func (h *MessageHandler) ReceiveDeleteFileResponse() (*pb.DeleteFileResponse, error) {
+	msg, err := h.ReadMsg()
+	if err != nil {
+		return nil, err
+	}
+
+	switch m := msg.Msg.(type) {
+	case *pb.Wrapper_DeleteFileRes:
+		return m.DeleteFileRes, nil
+	default:
+		return nil, fmt.Errorf("expected DeleteFileResponse, got %T", msg.Msg)
+	}
+}
+
+
+func (h *MessageHandler) ReceiveListFilesResponse() (*pb.ListFilesResponse, error) {
+	return receiveTyped(h, func(w *pb.Wrapper) (*pb.ListFilesResponse, bool) {
+		m, ok := w.Msg.(*pb.Wrapper_ListFilesRes)
+		if !ok {
+			return nil, false
+		}
+		return m.ListFilesRes, true
 	})
 }
 

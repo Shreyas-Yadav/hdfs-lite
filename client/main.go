@@ -38,11 +38,15 @@ func printUsage() {
 	fmt.Println("  ./client store   <controller-address> <filepath> <chunk-size-bytes>")
 	fmt.Println("  ./client get     <controller-address> <filename> <output-path>")
 	fmt.Println("  ./client getmeta <controller-address> <filename>")
+	fmt.Println("  ./client delete  <controller-address> <filename>")
+	fmt.Println("  ./client ls      <controller-address>")
 	fmt.Println()
 	fmt.Println("Examples:")
 	fmt.Println("  ./client store   orion01:25000 ./video.mp4 1048576")
 	fmt.Println("  ./client get     orion01:25000 video.mp4 ./retrieved.mp4")
 	fmt.Println("  ./client getmeta orion01:25000 video.mp4")
+	fmt.Println("  ./client delete  orion01:25000 video.mp4")
+	fmt.Println("  ./client ls      orion01:25000")
 }
 
 func main() {
@@ -94,6 +98,26 @@ func main() {
 			log.Fatal("%v", err)
 		}
 
+	case "delete":
+		if len(os.Args) != 4 {
+			printUsage()
+			os.Exit(1)
+		}
+		if err := deleteFile(os.Args[2], os.Args[3]); err != nil {
+			log.Fatal("%v", err)
+		}
+		log.Info("delete completed successfully")
+
+
+	case "ls":
+		if len(os.Args) != 3 {
+			printUsage()
+			os.Exit(1)
+		}
+		if err := listFiles(os.Args[2]); err != nil {
+			log.Fatal("%v", err)
+		}
+		
 	default:
 		log.Fatal("unknown command %q", os.Args[1])
 	}

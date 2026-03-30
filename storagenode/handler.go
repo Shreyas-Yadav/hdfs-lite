@@ -3,6 +3,7 @@ package main
 import (
 	"fmt"
 	"net"
+	"os"
 
 	"project-1-bay-bridge/messages"
 	pb "project-1-bay-bridge/proto"
@@ -112,6 +113,39 @@ func handleStorageConnection(conn net.Conn, node *StorageNode) {
 				Data:       data,
 			}); err != nil {
 				log.Error("failed to send ChunkData: %v", err)
+				return
+			}
+
+		case *pb.Wrapper_DeleteFileReq:
+			req := m.DeleteFileReq
+			if req == nil || req.Filename == "" {
+				_ = handler.Send(&pb.DeleteFileResponse{Ok: false, Message: "invalid delete request"})
+				continue
+			}
+
+			deletedAny := false
+			for chunkIndex := 0; ; chunkIndex++ {
+				path := node.chunkPath(req.Filename, int32(chunkIndex))
+				err := os.Remove(path)
+				if err != nil {
+					if os.IsNotExist(err) {
+						break
+					}
+					log.Error("delete failed for %s: %v", path, err)
+					_ = handler.Send(&pb.DeleteFileResponse{Ok: false, Message: "failed deleting local chunks"})
+					continue
+				}
+				deletedAny = true
+				log.Info("deleted chunk file %s", path)
+			}
+
+			if !deletedAny {
+				_ = handler.Send(&pb.DeleteFileResponse{Ok: true, Message: "no local chunks found"})
+				continue
+			}
+
+			if err := handler.Send(&pb.DeleteFileResponse{Ok: true, Message: "file chunks deleted"}); err != nil {
+				log.Error("failed to send DeleteFileResponse: %v", err)
 				return
 			}
 

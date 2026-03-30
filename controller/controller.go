@@ -1,6 +1,7 @@
 package main
 
 import (
+	"sort"
 	"sync"
 
 	pb "project-1-bay-bridge/proto"
@@ -58,4 +59,38 @@ func (c *Controller) getPlacements(filename string) ([]*pb.ChunkPlacement, bool)
 	defer c.mu.Unlock()
 	placements, ok := c.files[filename]
 	return placements, ok
+}
+
+
+func (c *Controller) deletePlacements(filename string) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	delete(c.files, filename)
+}
+
+func (c *Controller) allPlacementsForFile(filename string) ([]*pb.ChunkPlacement, bool) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+
+	placements, ok := c.files[filename]
+	if !ok {
+		return nil, false
+	}
+
+	out := make([]*pb.ChunkPlacement, len(placements))
+	copy(out, placements)
+	return out, true
+}
+
+
+func (c *Controller) listFiles() []string {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+
+	out := make([]string, 0, len(c.files))
+	for filename := range c.files {
+		out = append(out, filename)
+	}
+	sort.Strings(out)
+	return out
 }

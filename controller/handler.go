@@ -128,6 +128,92 @@ func handleConnection(conn net.Conn, controller *Controller) {
 				return
 			}
 
+		case *pb.Wrapper_DeleteFileReq:
+			req := m.DeleteFileReq
+			if req == nil || req.Filename == "" {
+				if err := handler.Send(&pb.DeleteFileResponse{Ok: false, Message: "invalid delete request"}); err != nil {
+					log.Error("failed to send DeleteFileResponse: %v", err)
+					return
+				}
+				continue
+			}
+
+			log.Info("delete request: filename=%s", req.Filename)
+
+			placements, ok := controller.allPlacementsForFile(req.Filename)
+			if !ok {
+				if err := handler.Send(&pb.DeleteFileResponse{Ok: false, Message: "file not found"}); err != nil {
+					log.Error("failed to send DeleteFileResponse: %v", err)
+					return
+				}
+				continue
+			}
+
+			for _, placement := range placements {
+				for _, node := range placement.Nodes {
+					conn, err := net.Dial("tcp", node.Address)
+					if err != nil {
+						log.Error("delete: failed to connect to %s: %v", node.Address, err)
+						if err := handler.Send(&pb.DeleteFileResponse{
+							Ok:      false,
+							Message: "failed to contact storage node during delete",
+						}); err != nil {
+							log.Error("failed to send DeleteFileResponse: %v", err)
+						}
+						return
+					}
+
+					h := messages.NewMessageHandler(conn)
+					err = h.Send(&pb.DeleteFileRequest{Filename: req.Filename})
+					if err != nil {
+						conn.Close()
+						log.Error("delete: failed sending delete to %s: %v", node.Address, err)
+						if err := handler.Send(&pb.DeleteFileResponse{
+							Ok:      false,
+							Message: "failed to send delete request to storage node",
+						}); err != nil {
+							log.Error("failed to send DeleteFileResponse: %v", err)
+						}
+						return
+					}
+
+					resp, err := h.ReceiveDeleteFileResponse()
+					conn.Close()
+					if err != nil || !resp.Ok {
+						log.Error("delete failed on node %s: %v", node.Address, err)
+						if err := handler.Send(&pb.DeleteFileResponse{
+							Ok:      false,
+							Message: "storage node failed deleting file",
+						}); err != nil {
+							log.Error("failed to send DeleteFileResponse: %v", err)
+						}
+						return
+					}
+				}
+			}
+
+			controller.deletePlacements(req.Filename)
+
+			if err := handler.Send(&pb.DeleteFileResponse{
+				Ok:      true,
+				Message: "file deleted successfully",
+			}); err != nil {
+				log.Error("failed to send DeleteFileResponse: %v", err)
+				return
+			}
+
+		case *pb.Wrapper_ListFilesReq:
+			files := controller.listFiles()
+
+			if err := handler.Send(&pb.ListFilesResponse{
+				Ok:        true,
+				Message:   "files listed successfully",
+				Filenames: files,
+			}); err != nil {
+				log.Error("failed to send ListFilesResponse: %v", err)
+				return
+			}
+			
 		default:
 			log.Warn("unknown message type: %T", msg.Msg)
 			return

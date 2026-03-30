@@ -10,6 +10,8 @@ DATA_DIR2 = ./data2
 DATA_DIR3 = ./data3
 LOG_DIR   = ./logs
 
+STATE_FILE = ./controller_state.json
+
 # ─────────────────────────────────────────
 # Build
 # ─────────────────────────────────────────
@@ -119,11 +121,19 @@ clean-data:
 	@rm -rf $(DATA_DIR1)/* $(DATA_DIR2)/* $(DATA_DIR3)/*
 	@echo "Cleared all chunk data."
 
+# cleaning controller state
+.PHONY: clean-state
+clean-state:
+	@rm -f $(STATE_FILE)
+	@echo "Removed controller state."
+
+
 .PHONY: clean
 clean: stop clean-data
 	@rm -rf $(BIN_DIR)
 	@rm -rf $(LOG_DIR)
-	@echo "Removed binaries and logs."
+	@rm -f $(STATE_FILE)
+	@echo "Removed binaries, logs, and controller state."
 
 # ─────────────────────────────────────────
 # Help

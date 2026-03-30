@@ -27,7 +27,7 @@ func main() {
 		}
 	}
 
-	controller := NewController()
+	controller := NewController("controller_state.json")
 
 	listener, err := net.Listen("tcp", listenAddr)
 	if err != nil {

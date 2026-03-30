@@ -20,13 +20,24 @@ type Controller struct {
 
 	nodes map[string]*NodeStatus
 	files map[string][]*pb.ChunkPlacement
+
+	stateFile string
 }
 
-func NewController() *Controller {
-	return &Controller{
-		nodes: make(map[string]*NodeStatus),
-		files: make(map[string][]*pb.ChunkPlacement),
+func NewController(stateFile string) *Controller {
+	c := &Controller{
+		nodes:     make(map[string]*NodeStatus),
+		files:     make(map[string][]*pb.ChunkPlacement),
+		stateFile: stateFile,
 	}
+
+	if err := c.loadState(); err != nil {
+		log.Warn("failed to load controller state: %v", err)
+	} else {
+		log.Info("loaded controller state from %s", stateFile)
+	}
+
+	return c
 }
 
 func (c *Controller) registerNode(node *pb.NodeInfo) {
@@ -85,8 +96,12 @@ func (c *Controller) fileExists(filename string) bool {
 
 func (c *Controller) savePlacements(filename string, placements []*pb.ChunkPlacement) {
 	c.mu.Lock()
-	defer c.mu.Unlock()
 	c.files[filename] = placements
+	c.mu.Unlock()
+
+	if err := c.saveState(); err != nil {
+		log.Error("failed to save controller state: %v", err)
+	}
 }
 
 func (c *Controller) getPlacements(filename string) ([]*pb.ChunkPlacement, bool) {
@@ -99,8 +114,12 @@ func (c *Controller) getPlacements(filename string) ([]*pb.ChunkPlacement, bool)
 
 func (c *Controller) deletePlacements(filename string) {
 	c.mu.Lock()
-	defer c.mu.Unlock()
 	delete(c.files, filename)
+	c.mu.Unlock()
+
+	if err := c.saveState(); err != nil {
+		log.Error("failed to save controller state: %v", err)
+	}
 }
 
 func (c *Controller) allPlacementsForFile(filename string) ([]*pb.ChunkPlacement, bool) {

@@ -30,9 +30,14 @@ func listNodes(controllerAddr string) error {
 		return nil
 	}
 
-	for _, n := range resp.Nodes {
-		fmt.Printf("%s  free=%d  requests=%d\n",
-			n.Address, n.FreeSpaceBytes, n.RequestsHandled)
+	for _, node := range resp.Nodes {
+		gb := float64(node.FreeSpaceBytes) / (1024 * 1024 * 1024)
+
+		fmt.Printf("%s  free=%.2f GB  requests=%d\n",
+    	node.Address,
+    	gb,
+    	node.RequestsHandled,
+		)
 	}
 	return nil
 }

@@ -58,7 +58,7 @@ func handleStorageConnection(conn net.Conn, node *StorageNode) {
 				_ = handler.Send(&pb.StoreChunkResponse{Ok: false, Message: "nil StoreChunkRequest"})
 				continue
 			}
-
+			node.incrementRequests()
 			if err := node.storeChunk(req.Filename, req.ChunkIndex, req.Data); err != nil {
 				log.Error("failed to store chunk %d of %s: %v", req.ChunkIndex, req.Filename, err)
 				_ = handler.Send(&pb.StoreChunkResponse{Ok: false, Message: "failed to store chunk"})
@@ -92,6 +92,8 @@ func handleStorageConnection(conn net.Conn, node *StorageNode) {
 				continue
 			}
 
+			node.incrementRequests()
+
 			data, ok := node.getChunk(req.Filename, req.ChunkIndex)
 			if !ok {
 				log.Warn("chunk not found: file=%s chunk=%d", req.Filename, req.ChunkIndex)
@@ -122,7 +124,7 @@ func handleStorageConnection(conn net.Conn, node *StorageNode) {
 				_ = handler.Send(&pb.DeleteFileResponse{Ok: false, Message: "invalid delete request"})
 				continue
 			}
-
+			node.incrementRequests()
 			deletedAny := false
 			for chunkIndex := 0; ; chunkIndex++ {
 				path := node.chunkPath(req.Filename, int32(chunkIndex))

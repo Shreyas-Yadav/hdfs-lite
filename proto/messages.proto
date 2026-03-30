@@ -88,6 +88,17 @@ message ListFilesResponse {
   repeated string filenames = 3;
 }
 
+message Heartbeat {
+  string node_id = 1;
+  string address = 2;
+  int64 free_space_bytes = 3;
+  int64 requests_handled = 4;
+}
+
+message HeartbeatAck {
+  bool ok = 1;
+  string message = 2;
+}
 
 message Wrapper {
   oneof msg {
@@ -111,5 +122,8 @@ message Wrapper {
 
     ListFilesRequest list_files_req = 13;
     ListFilesResponse list_files_res = 14;
+
+    Heartbeat heartbeat = 15;
+    HeartbeatAck heartbeat_ack = 16;
   }
 }

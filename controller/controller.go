@@ -3,23 +3,28 @@ package main
 import (
 	"sort"
 	"sync"
+	"time"
 
 	pb "project-1-bay-bridge/proto"
 )
 
+type NodeStatus struct {
+	Info            *pb.NodeInfo
+	FreeSpaceBytes  int64
+	RequestsHandled int64
+	LastHeartbeat   time.Time
+}
+
 type Controller struct {
 	mu sync.Mutex
 
-	// nodeID -> NodeInfo
-	nodes map[string]*pb.NodeInfo
-
-	// filename -> chunk placements
+	nodes map[string]*NodeStatus
 	files map[string][]*pb.ChunkPlacement
 }
 
 func NewController() *Controller {
 	return &Controller{
-		nodes: make(map[string]*pb.NodeInfo),
+		nodes: make(map[string]*NodeStatus),
 		files: make(map[string][]*pb.ChunkPlacement),
 	}
 }
@@ -27,7 +32,37 @@ func NewController() *Controller {
 func (c *Controller) registerNode(node *pb.NodeInfo) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	c.nodes[node.NodeId] = node
+
+	c.nodes[node.NodeId] = &NodeStatus{
+		Info:          node,
+		LastHeartbeat: time.Now(),
+	}
+}
+
+func (c *Controller) updateHeartbeat(hb *pb.Heartbeat) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+
+	ns, ok := c.nodes[hb.NodeId]
+	if !ok {
+		c.nodes[hb.NodeId] = &NodeStatus{
+			Info: &pb.NodeInfo{
+				NodeId:  hb.NodeId,
+				Address: hb.Address,
+			},
+			FreeSpaceBytes:  hb.FreeSpaceBytes,
+			RequestsHandled: hb.RequestsHandled,
+			LastHeartbeat:   time.Now(),
+		}
+		return
+	}
+
+	ns.FreeSpaceBytes = hb.FreeSpaceBytes
+	ns.RequestsHandled = hb.RequestsHandled
+	ns.LastHeartbeat = time.Now()
+	if hb.Address != "" {
+		ns.Info.Address = hb.Address
+	}
 }
 
 func (c *Controller) getNodes() []*pb.NodeInfo {
@@ -36,7 +71,7 @@ func (c *Controller) getNodes() []*pb.NodeInfo {
 
 	result := make([]*pb.NodeInfo, 0, len(c.nodes))
 	for _, n := range c.nodes {
-		result = append(result, n)
+		result = append(result, n.Info)
 	}
 	return result
 }

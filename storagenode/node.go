@@ -5,6 +5,7 @@ import (
 	"os"
 	"path/filepath"
 	"sync"
+	"sync/atomic"
 
 	"project-1-bay-bridge/messages"
 )
@@ -16,6 +17,7 @@ type StorageNode struct {
 	controllerHandler *messages.MessageHandler // persistent connection to controller
 
 	mu sync.Mutex
+	requestsHandled int64
 }
 
 func NewStorageNode(nodeID, address, storageDir string) *StorageNode {
@@ -24,6 +26,15 @@ func NewStorageNode(nodeID, address, storageDir string) *StorageNode {
 		address:    address,
 		storageDir: storageDir,
 	}
+}
+// Heartbeat: This method constructs a Heartbeat message containing the node's ID, address, free space, and number of requests handled, and sends it to the controller using the persistent connection. The controller can use this information to monitor the health and load of the storage node.
+// Heartbeat sends a heartbeat message to the controller with the current status of the node.
+func (s *StorageNode) incrementRequests() {
+	atomic.AddInt64(&s.requestsHandled, 1)
+}
+// getRequestsHandled returns the total number of requests handled by this node, as tracked by the incrementRequests method.
+func (s *StorageNode) getRequestsHandled() int64 {
+	return atomic.LoadInt64(&s.requestsHandled)
 }
 
 func chunkKey(filename string, chunkIndex int32) string {

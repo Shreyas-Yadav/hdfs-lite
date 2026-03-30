@@ -123,6 +123,10 @@ func (h *MessageHandler) Send(m proto.Message) error {
 		w = &pb.Wrapper{Msg: &pb.Wrapper_ListFilesReq{ListFilesReq: v}}
 	case *pb.ListFilesResponse:
 		w = &pb.Wrapper{Msg: &pb.Wrapper_ListFilesRes{ListFilesRes: v}}
+	case *pb.Heartbeat:
+		w = &pb.Wrapper{Msg: &pb.Wrapper_Heartbeat{Heartbeat: v}}
+	case *pb.HeartbeatAck:
+		w = &pb.Wrapper{Msg: &pb.Wrapper_HeartbeatAck{HeartbeatAck: v}}
 	default:
 		return fmt.Errorf("unknown message type: %T", m)
 	}
@@ -272,6 +276,26 @@ func (h *MessageHandler) ReceiveListFilesResponse() (*pb.ListFilesResponse, erro
 			return nil, false
 		}
 		return m.ListFilesRes, true
+	})
+}
+
+func (h *MessageHandler) ReceiveHeartbeat() (*pb.Heartbeat, error) {
+	return receiveTyped(h, func(w *pb.Wrapper) (*pb.Heartbeat, bool) {
+		m, ok := w.Msg.(*pb.Wrapper_Heartbeat)
+		if !ok {
+			return nil, false
+		}
+		return m.Heartbeat, true
+	})
+}
+
+func (h *MessageHandler) ReceiveHeartbeatAck() (*pb.HeartbeatAck, error) {
+	return receiveTyped(h, func(w *pb.Wrapper) (*pb.HeartbeatAck, bool) {
+		m, ok := w.Msg.(*pb.Wrapper_HeartbeatAck)
+		if !ok {
+			return nil, false
+		}
+		return m.HeartbeatAck, true
 	})
 }
 

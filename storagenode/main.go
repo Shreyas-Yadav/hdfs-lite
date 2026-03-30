@@ -58,8 +58,9 @@ func main() {
 	}
 
 	// Keep the controller connection alive in background
-	go node.handleControllerMessages()
-
+	// go node.handleControllerMessages()
+	go node.heartbeatLoop()
+	
 	listenAddr := fmt.Sprintf(":%s", port)
 	listener, err := net.Listen("tcp", listenAddr)
 	if err != nil {

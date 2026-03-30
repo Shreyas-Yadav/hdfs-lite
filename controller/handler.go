@@ -213,7 +213,31 @@ func handleConnection(conn net.Conn, controller *Controller) {
 				log.Error("failed to send ListFilesResponse: %v", err)
 				return
 			}
-			
+		
+		case *pb.Wrapper_Heartbeat:
+			hb := m.Heartbeat
+			if hb == nil || hb.NodeId == "" {
+				if err := handler.Send(&pb.HeartbeatAck{
+					Ok:      false,
+					Message: "invalid heartbeat",
+				}); err != nil {
+					log.Error("failed to send HeartbeatAck: %v", err)
+					return
+				}
+				continue
+			}
+
+			controller.updateHeartbeat(hb)
+			log.Info("heartbeat: node=%s free=%d requests=%d",
+				hb.NodeId, hb.FreeSpaceBytes, hb.RequestsHandled)
+
+			if err := handler.Send(&pb.HeartbeatAck{
+				Ok:      true,
+				Message: "heartbeat received",
+			}); err != nil {
+				log.Error("failed to send HeartbeatAck: %v", err)
+				return
+			}
 		default:
 			log.Warn("unknown message type: %T", msg.Msg)
 			return

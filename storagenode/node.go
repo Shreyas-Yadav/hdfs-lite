@@ -1,6 +1,8 @@
 package main
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -45,22 +47,64 @@ func (s *StorageNode) chunkPath(filename string, chunkIndex int32) string {
 	return filepath.Join(s.storageDir, chunkKey(filename, chunkIndex))
 }
 
+func (s *StorageNode) checksumPath(filename string, chunkIndex int32) string {
+	return s.chunkPath(filename, chunkIndex) + ".checksum"
+}
+
+func computeChecksum(data []byte) string {
+	sum := sha256.Sum256(data)
+	return hex.EncodeToString(sum[:])
+}
+
 func (s *StorageNode) storeChunk(filename string, chunkIndex int32, data []byte) error {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	path := s.chunkPath(filename, chunkIndex)
-	return os.WriteFile(path, data, 0644)
+	chunkPath := s.chunkPath(filename, chunkIndex)
+	checksumPath := s.checksumPath(filename, chunkIndex)
+
+	if err := os.WriteFile(chunkPath, data, 0644); err != nil {
+		return err
+	}
+
+	checksum := computeChecksum(data)
+	if err := os.WriteFile(checksumPath, []byte(checksum), 0644); err != nil {
+		return err
+	}
+
+	return nil
 }
 
 func (s *StorageNode) getChunk(filename string, chunkIndex int32) ([]byte, bool) {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 
-	path := s.chunkPath(filename, chunkIndex)
-	data, err := os.ReadFile(path)
+	chunkPath := s.chunkPath(filename, chunkIndex)
+	data, err := os.ReadFile(chunkPath)
 	if err != nil {
 		return nil, false
 	}
+
 	return data, true
+}
+
+func (s *StorageNode) verifyChunkChecksum(filename string, chunkIndex int32, data []byte) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+
+	checksumPath := s.checksumPath(filename, chunkIndex)
+
+	storedChecksumBytes, err := os.ReadFile(checksumPath)
+	if err != nil {
+		return fmt.Errorf("failed to read checksum file: %w", err)
+	}
+
+	storedChecksum := string(storedChecksumBytes)
+	actualChecksum := computeChecksum(data)
+
+	if storedChecksum != actualChecksum {
+		return fmt.Errorf("checksum mismatch: stored=%s actual=%s", storedChecksum, actualChecksum)
+	}
+
+	return nil
 }

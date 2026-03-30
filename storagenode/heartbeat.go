@@ -42,6 +42,7 @@ func (s *StorageNode) sendHeartbeat() error {
 }
 
 func (s *StorageNode) heartbeatLoop() {
+	// Send a heartbeat immediately on startup, then every 5 seconds
 	ticker := time.NewTicker(5 * time.Second)
 	defer ticker.Stop()
 

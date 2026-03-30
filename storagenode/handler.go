@@ -58,7 +58,9 @@ func handleStorageConnection(conn net.Conn, node *StorageNode) {
 				_ = handler.Send(&pb.StoreChunkResponse{Ok: false, Message: "nil StoreChunkRequest"})
 				continue
 			}
+
 			node.incrementRequests()
+
 			if err := node.storeChunk(req.Filename, req.ChunkIndex, req.Data); err != nil {
 				log.Error("failed to store chunk %d of %s: %v", req.ChunkIndex, req.Filename, err)
 				_ = handler.Send(&pb.StoreChunkResponse{Ok: false, Message: "failed to store chunk"})
@@ -72,8 +74,10 @@ func handleStorageConnection(conn net.Conn, node *StorageNode) {
 				next := req.Replicas[0]
 				if err := forwardChunk(next.Address, req); err != nil {
 					log.Error("pipeline forward to %s failed: %v", next.Address, err)
-					_ = handler.Send(&pb.StoreChunkResponse{Ok: false,
-						Message: fmt.Sprintf("pipeline forward to %s failed: %v", next.Address, err)})
+					_ = handler.Send(&pb.StoreChunkResponse{
+						Ok:      false,
+						Message: fmt.Sprintf("pipeline forward to %s failed: %v", next.Address, err),
+					})
 					continue
 				}
 				log.Info("chunk %d forwarded to %s (%d replicas remaining)",
@@ -107,6 +111,18 @@ func handleStorageConnection(conn net.Conn, node *StorageNode) {
 				continue
 			}
 
+			if err := node.verifyChunkChecksum(req.Filename, req.ChunkIndex, data); err != nil {
+				log.Error("corruption detected for file=%s chunk=%d: %v", req.Filename, req.ChunkIndex, err)
+				if err := handler.Send(&pb.StoreChunkResponse{
+					Ok:      false,
+					Message: fmt.Sprintf("chunk %d of %s failed checksum verification", req.ChunkIndex, req.Filename),
+				}); err != nil {
+					log.Error("failed to send checksum error response: %v", err)
+					return
+				}
+				continue
+			}
+
 			log.Info("serving chunk: file=%s chunk=%d bytes=%d", req.Filename, req.ChunkIndex, len(data))
 
 			if err := handler.Send(&pb.ChunkData{
@@ -124,21 +140,29 @@ func handleStorageConnection(conn net.Conn, node *StorageNode) {
 				_ = handler.Send(&pb.DeleteFileResponse{Ok: false, Message: "invalid delete request"})
 				continue
 			}
+
 			node.incrementRequests()
+
 			deletedAny := false
 			for chunkIndex := 0; ; chunkIndex++ {
-				path := node.chunkPath(req.Filename, int32(chunkIndex))
-				err := os.Remove(path)
+				chunkPath := node.chunkPath(req.Filename, int32(chunkIndex))
+				checksumPath := node.checksumPath(req.Filename, int32(chunkIndex))
+
+				err := os.Remove(chunkPath)
 				if err != nil {
 					if os.IsNotExist(err) {
 						break
 					}
-					log.Error("delete failed for %s: %v", path, err)
+					log.Error("delete failed for %s: %v", chunkPath, err)
 					_ = handler.Send(&pb.DeleteFileResponse{Ok: false, Message: "failed deleting local chunks"})
 					continue
 				}
+
+				_ = os.Remove(checksumPath)
+
 				deletedAny = true
-				log.Info("deleted chunk file %s", path)
+				log.Info("deleted chunk file %s", chunkPath)
+				log.Info("deleted checksum file %s", checksumPath)
 			}
 
 			if !deletedAny {

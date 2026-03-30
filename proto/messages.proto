@@ -100,6 +100,22 @@ message HeartbeatAck {
   string message = 2;
 }
 
+message NodeStatus {
+  string node_id = 1;
+  string address = 2;
+  int64 free_space_bytes = 3;
+  int64 requests_handled = 4;
+}
+
+message ListNodesRequest {
+}
+
+message ListNodesResponse {
+  bool ok = 1;
+  string message = 2;
+  repeated NodeStatus nodes = 3;
+}
+
 message Wrapper {
   oneof msg {
     RegisterNode register_node = 1;
@@ -125,5 +141,8 @@ message Wrapper {
 
     Heartbeat heartbeat = 15;
     HeartbeatAck heartbeat_ack = 16;
+
+    ListNodesRequest list_nodes_req = 17;
+    ListNodesResponse list_nodes_res = 18;
   }
 }

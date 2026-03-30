@@ -129,3 +129,19 @@ func (c *Controller) listFiles() []string {
 	sort.Strings(out)
 	return out
 }
+
+func (c *Controller) listNodeStatuses() []*pb.NodeStatus {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+
+	out := make([]*pb.NodeStatus, 0, len(c.nodes))
+	for _, ns := range c.nodes {
+		out = append(out, &pb.NodeStatus{
+			NodeId:          ns.Info.NodeId,
+			Address:         ns.Info.Address,
+			FreeSpaceBytes:  ns.FreeSpaceBytes,
+			RequestsHandled: ns.RequestsHandled,
+		})
+	}
+	return out
+}

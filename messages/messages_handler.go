@@ -127,6 +127,10 @@ func (h *MessageHandler) Send(m proto.Message) error {
 		w = &pb.Wrapper{Msg: &pb.Wrapper_Heartbeat{Heartbeat: v}}
 	case *pb.HeartbeatAck:
 		w = &pb.Wrapper{Msg: &pb.Wrapper_HeartbeatAck{HeartbeatAck: v}}
+	case *pb.ListNodesRequest:
+		w = &pb.Wrapper{Msg: &pb.Wrapper_ListNodesReq{ListNodesReq: v}}
+	case *pb.ListNodesResponse:
+		w = &pb.Wrapper{Msg: &pb.Wrapper_ListNodesRes{ListNodesRes: v}}
 	default:
 		return fmt.Errorf("unknown message type: %T", m)
 	}
@@ -296,6 +300,16 @@ func (h *MessageHandler) ReceiveHeartbeatAck() (*pb.HeartbeatAck, error) {
 			return nil, false
 		}
 		return m.HeartbeatAck, true
+	})
+}
+
+func (h *MessageHandler) ReceiveListNodesResponse() (*pb.ListNodesResponse, error) {
+	return receiveTyped(h, func(w *pb.Wrapper) (*pb.ListNodesResponse, bool) {
+		m, ok := w.Msg.(*pb.Wrapper_ListNodesRes)
+		if !ok {
+			return nil, false
+		}
+		return m.ListNodesRes, true
 	})
 }
 

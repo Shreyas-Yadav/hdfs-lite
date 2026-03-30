@@ -238,6 +238,17 @@ func handleConnection(conn net.Conn, controller *Controller) {
 				log.Error("failed to send HeartbeatAck: %v", err)
 				return
 			}
+		case *pb.Wrapper_ListNodesReq:
+			nodes := controller.listNodeStatuses()
+
+			if err := handler.Send(&pb.ListNodesResponse{
+				Ok:      true,
+				Message: "node list retrieved successfully",
+				Nodes:   nodes,
+			}); err != nil {
+				log.Error("failed to send ListNodesResponse: %v", err)
+				return
+			}
 		default:
 			log.Warn("unknown message type: %T", msg.Msg)
 			return

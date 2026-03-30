@@ -40,6 +40,7 @@ func printUsage() {
 	fmt.Println("  ./client getmeta <controller-address> <filename>")
 	fmt.Println("  ./client delete  <controller-address> <filename>")
 	fmt.Println("  ./client ls      <controller-address>")
+	fmt.Println("  ./client nodes   <controller-address>")
 	fmt.Println()
 	fmt.Println("Examples:")
 	fmt.Println("  ./client store   orion01:25000 ./video.mp4 1048576")
@@ -47,6 +48,7 @@ func printUsage() {
 	fmt.Println("  ./client getmeta orion01:25000 video.mp4")
 	fmt.Println("  ./client delete  orion01:25000 video.mp4")
 	fmt.Println("  ./client ls      orion01:25000")
+	fmt.Println("  ./client nodes   orion01:25000")
 }
 
 func main() {
@@ -117,7 +119,15 @@ func main() {
 		if err := listFiles(os.Args[2]); err != nil {
 			log.Fatal("%v", err)
 		}
-		
+
+	case "nodes":
+		if len(os.Args) != 3 {
+			printUsage()
+			os.Exit(1)
+		}
+		if err := listNodes(os.Args[2]); err != nil {
+			log.Fatal("%v", err)
+		}
 	default:
 		log.Fatal("unknown command %q", os.Args[1])
 	}

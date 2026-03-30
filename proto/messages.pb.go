@@ -1013,6 +1013,170 @@ func (x *HeartbeatAck) GetMessage() string {
 	return ""
 }
 
+type NodeStatus struct {
+	state           protoimpl.MessageState `protogen:"open.v1"`
+	NodeId          string                 `protobuf:"bytes,1,opt,name=node_id,json=nodeId,proto3" json:"node_id,omitempty"`
+	Address         string                 `protobuf:"bytes,2,opt,name=address,proto3" json:"address,omitempty"`
+	FreeSpaceBytes  int64                  `protobuf:"varint,3,opt,name=free_space_bytes,json=freeSpaceBytes,proto3" json:"free_space_bytes,omitempty"`
+	RequestsHandled int64                  `protobuf:"varint,4,opt,name=requests_handled,json=requestsHandled,proto3" json:"requests_handled,omitempty"`
+	unknownFields   protoimpl.UnknownFields
+	sizeCache       protoimpl.SizeCache
+}
+
+func (x *NodeStatus) Reset() {
+	*x = NodeStatus{}
+	mi := &file_proto_messages_proto_msgTypes[18]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *NodeStatus) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*NodeStatus) ProtoMessage() {}
+
+func (x *NodeStatus) ProtoReflect() protoreflect.Message {
+	mi := &file_proto_messages_proto_msgTypes[18]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use NodeStatus.ProtoReflect.Descriptor instead.
+func (*NodeStatus) Descriptor() ([]byte, []int) {
+	return file_proto_messages_proto_rawDescGZIP(), []int{18}
+}
+
+func (x *NodeStatus) GetNodeId() string {
+	if x != nil {
+		return x.NodeId
+	}
+	return ""
+}
+
+func (x *NodeStatus) GetAddress() string {
+	if x != nil {
+		return x.Address
+	}
+	return ""
+}
+
+func (x *NodeStatus) GetFreeSpaceBytes() int64 {
+	if x != nil {
+		return x.FreeSpaceBytes
+	}
+	return 0
+}
+
+func (x *NodeStatus) GetRequestsHandled() int64 {
+	if x != nil {
+		return x.RequestsHandled
+	}
+	return 0
+}
+
+type ListNodesRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListNodesRequest) Reset() {
+	*x = ListNodesRequest{}
+	mi := &file_proto_messages_proto_msgTypes[19]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListNodesRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListNodesRequest) ProtoMessage() {}
+
+func (x *ListNodesRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_proto_messages_proto_msgTypes[19]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListNodesRequest.ProtoReflect.Descriptor instead.
+func (*ListNodesRequest) Descriptor() ([]byte, []int) {
+	return file_proto_messages_proto_rawDescGZIP(), []int{19}
+}
+
+type ListNodesResponse struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	Ok            bool                   `protobuf:"varint,1,opt,name=ok,proto3" json:"ok,omitempty"`
+	Message       string                 `protobuf:"bytes,2,opt,name=message,proto3" json:"message,omitempty"`
+	Nodes         []*NodeStatus          `protobuf:"bytes,3,rep,name=nodes,proto3" json:"nodes,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *ListNodesResponse) Reset() {
+	*x = ListNodesResponse{}
+	mi := &file_proto_messages_proto_msgTypes[20]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *ListNodesResponse) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*ListNodesResponse) ProtoMessage() {}
+
+func (x *ListNodesResponse) ProtoReflect() protoreflect.Message {
+	mi := &file_proto_messages_proto_msgTypes[20]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use ListNodesResponse.ProtoReflect.Descriptor instead.
+func (*ListNodesResponse) Descriptor() ([]byte, []int) {
+	return file_proto_messages_proto_rawDescGZIP(), []int{20}
+}
+
+func (x *ListNodesResponse) GetOk() bool {
+	if x != nil {
+		return x.Ok
+	}
+	return false
+}
+
+func (x *ListNodesResponse) GetMessage() string {
+	if x != nil {
+		return x.Message
+	}
+	return ""
+}
+
+func (x *ListNodesResponse) GetNodes() []*NodeStatus {
+	if x != nil {
+		return x.Nodes
+	}
+	return nil
+}
+
 type Wrapper struct {
 	state protoimpl.MessageState `protogen:"open.v1"`
 	// Types that are valid to be assigned to Msg:
@@ -1033,6 +1197,8 @@ type Wrapper struct {
 	//	*Wrapper_ListFilesRes
 	//	*Wrapper_Heartbeat
 	//	*Wrapper_HeartbeatAck
+	//	*Wrapper_ListNodesReq
+	//	*Wrapper_ListNodesRes
 	Msg           isWrapper_Msg `protobuf_oneof:"msg"`
 	unknownFields protoimpl.UnknownFields
 	sizeCache     protoimpl.SizeCache
@@ -1040,7 +1206,7 @@ type Wrapper struct {
 
 func (x *Wrapper) Reset() {
 	*x = Wrapper{}
-	mi := &file_proto_messages_proto_msgTypes[18]
+	mi := &file_proto_messages_proto_msgTypes[21]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1052,7 +1218,7 @@ func (x *Wrapper) String() string {
 func (*Wrapper) ProtoMessage() {}
 
 func (x *Wrapper) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_messages_proto_msgTypes[18]
+	mi := &file_proto_messages_proto_msgTypes[21]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1065,7 +1231,7 @@ func (x *Wrapper) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use Wrapper.ProtoReflect.Descriptor instead.
 func (*Wrapper) Descriptor() ([]byte, []int) {
-	return file_proto_messages_proto_rawDescGZIP(), []int{18}
+	return file_proto_messages_proto_rawDescGZIP(), []int{21}
 }
 
 func (x *Wrapper) GetMsg() isWrapper_Msg {
@@ -1219,6 +1385,24 @@ func (x *Wrapper) GetHeartbeatAck() *HeartbeatAck {
 	return nil
 }
 
+func (x *Wrapper) GetListNodesReq() *ListNodesRequest {
+	if x != nil {
+		if x, ok := x.Msg.(*Wrapper_ListNodesReq); ok {
+			return x.ListNodesReq
+		}
+	}
+	return nil
+}
+
+func (x *Wrapper) GetListNodesRes() *ListNodesResponse {
+	if x != nil {
+		if x, ok := x.Msg.(*Wrapper_ListNodesRes); ok {
+			return x.ListNodesRes
+		}
+	}
+	return nil
+}
+
 type isWrapper_Msg interface {
 	isWrapper_Msg()
 }
@@ -1287,6 +1471,14 @@ type Wrapper_HeartbeatAck struct {
 	HeartbeatAck *HeartbeatAck `protobuf:"bytes,16,opt,name=heartbeat_ack,json=heartbeatAck,proto3,oneof"`
 }
 
+type Wrapper_ListNodesReq struct {
+	ListNodesReq *ListNodesRequest `protobuf:"bytes,17,opt,name=list_nodes_req,json=listNodesReq,proto3,oneof"`
+}
+
+type Wrapper_ListNodesRes struct {
+	ListNodesRes *ListNodesResponse `protobuf:"bytes,18,opt,name=list_nodes_res,json=listNodesRes,proto3,oneof"`
+}
+
 func (*Wrapper_RegisterNode) isWrapper_Msg() {}
 
 func (*Wrapper_RegisterAck) isWrapper_Msg() {}
@@ -1318,6 +1510,10 @@ func (*Wrapper_ListFilesRes) isWrapper_Msg() {}
 func (*Wrapper_Heartbeat) isWrapper_Msg() {}
 
 func (*Wrapper_HeartbeatAck) isWrapper_Msg() {}
+
+func (*Wrapper_ListNodesReq) isWrapper_Msg() {}
+
+func (*Wrapper_ListNodesRes) isWrapper_Msg() {}
 
 var File_proto_messages_proto protoreflect.FileDescriptor
 
@@ -1395,7 +1591,18 @@ const file_proto_messages_proto_rawDesc = "" +
 	"\x10requests_handled\x18\x04 \x01(\x03R\x0frequestsHandled\"8\n" +
 	"\fHeartbeatAck\x12\x0e\n" +
 	"\x02ok\x18\x01 \x01(\bR\x02ok\x12\x18\n" +
-	"\amessage\x18\x02 \x01(\tR\amessage\"\x93\a\n" +
+	"\amessage\x18\x02 \x01(\tR\amessage\"\x94\x01\n" +
+	"\n" +
+	"NodeStatus\x12\x17\n" +
+	"\anode_id\x18\x01 \x01(\tR\x06nodeId\x12\x18\n" +
+	"\aaddress\x18\x02 \x01(\tR\aaddress\x12(\n" +
+	"\x10free_space_bytes\x18\x03 \x01(\x03R\x0efreeSpaceBytes\x12)\n" +
+	"\x10requests_handled\x18\x04 \x01(\x03R\x0frequestsHandled\"\x12\n" +
+	"\x10ListNodesRequest\"`\n" +
+	"\x11ListNodesResponse\x12\x0e\n" +
+	"\x02ok\x18\x01 \x01(\bR\x02ok\x12\x18\n" +
+	"\amessage\x18\x02 \x01(\tR\amessage\x12!\n" +
+	"\x05nodes\x18\x03 \x03(\v2\v.NodeStatusR\x05nodes\"\x8a\b\n" +
 	"\aWrapper\x124\n" +
 	"\rregister_node\x18\x01 \x01(\v2\r.RegisterNodeH\x00R\fregisterNode\x121\n" +
 	"\fregister_ack\x18\x02 \x01(\v2\f.RegisterAckH\x00R\vregisterAck\x129\n" +
@@ -1418,7 +1625,9 @@ const file_proto_messages_proto_rawDesc = "" +
 	"\x0elist_files_res\x18\x0e \x01(\v2\x12.ListFilesResponseH\x00R\flistFilesRes\x12*\n" +
 	"\theartbeat\x18\x0f \x01(\v2\n" +
 	".HeartbeatH\x00R\theartbeat\x124\n" +
-	"\rheartbeat_ack\x18\x10 \x01(\v2\r.HeartbeatAckH\x00R\fheartbeatAckB\x05\n" +
+	"\rheartbeat_ack\x18\x10 \x01(\v2\r.HeartbeatAckH\x00R\fheartbeatAck\x129\n" +
+	"\x0elist_nodes_req\x18\x11 \x01(\v2\x11.ListNodesRequestH\x00R\flistNodesReq\x12:\n" +
+	"\x0elist_nodes_res\x18\x12 \x01(\v2\x12.ListNodesResponseH\x00R\flistNodesResB\x05\n" +
 	"\x03msgB\x0eZ\f/proto;protob\x06proto3"
 
 var (
@@ -1433,7 +1642,7 @@ func file_proto_messages_proto_rawDescGZIP() []byte {
 	return file_proto_messages_proto_rawDescData
 }
 
-var file_proto_messages_proto_msgTypes = make([]protoimpl.MessageInfo, 19)
+var file_proto_messages_proto_msgTypes = make([]protoimpl.MessageInfo, 22)
 var file_proto_messages_proto_goTypes = []any{
 	(*NodeInfo)(nil),           // 0: NodeInfo
 	(*RegisterNode)(nil),       // 1: RegisterNode
@@ -1453,7 +1662,10 @@ var file_proto_messages_proto_goTypes = []any{
 	(*ListFilesResponse)(nil),  // 15: ListFilesResponse
 	(*Heartbeat)(nil),          // 16: Heartbeat
 	(*HeartbeatAck)(nil),       // 17: HeartbeatAck
-	(*Wrapper)(nil),            // 18: Wrapper
+	(*NodeStatus)(nil),         // 18: NodeStatus
+	(*ListNodesRequest)(nil),   // 19: ListNodesRequest
+	(*ListNodesResponse)(nil),  // 20: ListNodesResponse
+	(*Wrapper)(nil),            // 21: Wrapper
 }
 var file_proto_messages_proto_depIdxs = []int32{
 	0,  // 0: RegisterNode.node:type_name -> NodeInfo
@@ -1461,27 +1673,30 @@ var file_proto_messages_proto_depIdxs = []int32{
 	3,  // 2: StoreFileResponse.placements:type_name -> ChunkPlacement
 	3,  // 3: GetFileResponse.placements:type_name -> ChunkPlacement
 	0,  // 4: StoreChunkRequest.replicas:type_name -> NodeInfo
-	1,  // 5: Wrapper.register_node:type_name -> RegisterNode
-	2,  // 6: Wrapper.register_ack:type_name -> RegisterAck
-	4,  // 7: Wrapper.store_file_req:type_name -> StoreFileRequest
-	5,  // 8: Wrapper.store_file_res:type_name -> StoreFileResponse
-	6,  // 9: Wrapper.get_file_req:type_name -> GetFileRequest
-	7,  // 10: Wrapper.get_file_res:type_name -> GetFileResponse
-	8,  // 11: Wrapper.store_chunk_req:type_name -> StoreChunkRequest
-	9,  // 12: Wrapper.store_chunk_res:type_name -> StoreChunkResponse
-	10, // 13: Wrapper.get_chunk_req:type_name -> GetChunkRequest
-	11, // 14: Wrapper.chunk_data:type_name -> ChunkData
-	12, // 15: Wrapper.delete_file_req:type_name -> DeleteFileRequest
-	13, // 16: Wrapper.delete_file_res:type_name -> DeleteFileResponse
-	14, // 17: Wrapper.list_files_req:type_name -> ListFilesRequest
-	15, // 18: Wrapper.list_files_res:type_name -> ListFilesResponse
-	16, // 19: Wrapper.heartbeat:type_name -> Heartbeat
-	17, // 20: Wrapper.heartbeat_ack:type_name -> HeartbeatAck
-	21, // [21:21] is the sub-list for method output_type
-	21, // [21:21] is the sub-list for method input_type
-	21, // [21:21] is the sub-list for extension type_name
-	21, // [21:21] is the sub-list for extension extendee
-	0,  // [0:21] is the sub-list for field type_name
+	18, // 5: ListNodesResponse.nodes:type_name -> NodeStatus
+	1,  // 6: Wrapper.register_node:type_name -> RegisterNode
+	2,  // 7: Wrapper.register_ack:type_name -> RegisterAck
+	4,  // 8: Wrapper.store_file_req:type_name -> StoreFileRequest
+	5,  // 9: Wrapper.store_file_res:type_name -> StoreFileResponse
+	6,  // 10: Wrapper.get_file_req:type_name -> GetFileRequest
+	7,  // 11: Wrapper.get_file_res:type_name -> GetFileResponse
+	8,  // 12: Wrapper.store_chunk_req:type_name -> StoreChunkRequest
+	9,  // 13: Wrapper.store_chunk_res:type_name -> StoreChunkResponse
+	10, // 14: Wrapper.get_chunk_req:type_name -> GetChunkRequest
+	11, // 15: Wrapper.chunk_data:type_name -> ChunkData
+	12, // 16: Wrapper.delete_file_req:type_name -> DeleteFileRequest
+	13, // 17: Wrapper.delete_file_res:type_name -> DeleteFileResponse
+	14, // 18: Wrapper.list_files_req:type_name -> ListFilesRequest
+	15, // 19: Wrapper.list_files_res:type_name -> ListFilesResponse
+	16, // 20: Wrapper.heartbeat:type_name -> Heartbeat
+	17, // 21: Wrapper.heartbeat_ack:type_name -> HeartbeatAck
+	19, // 22: Wrapper.list_nodes_req:type_name -> ListNodesRequest
+	20, // 23: Wrapper.list_nodes_res:type_name -> ListNodesResponse
+	24, // [24:24] is the sub-list for method output_type
+	24, // [24:24] is the sub-list for method input_type
+	24, // [24:24] is the sub-list for extension type_name
+	24, // [24:24] is the sub-list for extension extendee
+	0,  // [0:24] is the sub-list for field type_name
 }
 
 func init() { file_proto_messages_proto_init() }
@@ -1489,7 +1704,7 @@ func file_proto_messages_proto_init() {
 	if File_proto_messages_proto != nil {
 		return
 	}
-	file_proto_messages_proto_msgTypes[18].OneofWrappers = []any{
+	file_proto_messages_proto_msgTypes[21].OneofWrappers = []any{
 		(*Wrapper_RegisterNode)(nil),
 		(*Wrapper_RegisterAck)(nil),
 		(*Wrapper_StoreFileReq)(nil),
@@ -1506,6 +1721,8 @@ func file_proto_messages_proto_init() {
 		(*Wrapper_ListFilesRes)(nil),
 		(*Wrapper_Heartbeat)(nil),
 		(*Wrapper_HeartbeatAck)(nil),
+		(*Wrapper_ListNodesReq)(nil),
+		(*Wrapper_ListNodesRes)(nil),
 	}
 	type x struct{}
 	out := protoimpl.TypeBuilder{
@@ -1513,7 +1730,7 @@ func file_proto_messages_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_proto_messages_proto_rawDesc), len(file_proto_messages_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   19,
+			NumMessages:   22,
 			NumExtensions: 0,
 			NumServices:   0,
 		},
